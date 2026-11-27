@@ -8,6 +8,7 @@ scipy
 
 # Grid Simulation
 pandapower
+numba
 
 # API & Server
 fastapi

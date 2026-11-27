@@ -67,13 +67,15 @@ cp .env.example .env
 
 ### 2. Backend Setup
 ```bash
-cd server
-python -m venv venv
-# Windows:
-venv\Scripts\activate
+# From the repository root; the shared environment also works for evaluation scripts.
+py -3.11 -m venv .venv
 # macOS/Linux:
-# source venv/bin/activate
-pip install -r requirements.txt
+# python3.11 -m venv .venv
+# Windows PowerShell:
+.\.venv\Scripts\Activate.ps1
+# macOS/Linux:
+# source .venv/bin/activate
+python -m pip install -r server/requirements.txt
 ```
 
 ### 3. Frontend Setup
@@ -86,7 +88,10 @@ npm install
 ```bash
 # Terminal 1 — Backend
 cd server
-uvicorn api.main:app --reload --host 0.0.0.0 --port 8000
+# Windows:
+..\.venv\Scripts\python.exe -m uvicorn api.main:app --reload --host 0.0.0.0 --port 8000
+# macOS/Linux:
+# ../.venv/bin/python -m uvicorn api.main:app --reload --host 0.0.0.0 --port 8000
 
 # Terminal 2 — Frontend
 cd client
