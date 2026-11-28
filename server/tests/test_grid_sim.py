@@ -23,6 +23,7 @@ from core.run_powerflow import solve_power_flow, solve_with_trade_applied
 from core.attach_profiles import (
     generate_synthetic_profiles,
     attach_profiles_to_network,
+    load_real_profiles,
     DEFAULT_HOUSEHOLD_BUS_MAP,
 )
 
@@ -161,6 +162,17 @@ class TestProfiles:
         for hh_id in non_solar:
             hh_data = df[df["household_id"] == hh_id]
             assert (hh_data["solar_kw"] == 0).all(), f"{hh_id} should have zero solar"
+
+    def test_missing_parquet_engine_uses_synthetic_profile_fallback(self, tmp_path, monkeypatch):
+        profile_path = tmp_path / "profiles.parquet"
+        profile_path.touch()
+
+        def raise_missing_engine(_path):
+            raise ImportError("No parquet engine installed")
+
+        monkeypatch.setattr("core.attach_profiles.pd.read_parquet", raise_missing_engine)
+
+        assert load_real_profiles(profile_path) is None
 
     def test_attach_profiles_returns_states(self):
         net = create_ieee13_feeder()

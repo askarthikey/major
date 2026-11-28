@@ -1,15 +1,14 @@
 """
-Standalone GNN Feasibility Checker — NO pandapower dependency.
+Standalone GNN Feasibility Checker.
 
-This module provides GNN-based feasibility checking for user-initiated
-trades without importing pandapower (which depends on scipy and fails
-on some systems due to DLL issues).
+The primary GNN path does not import pandapower. If the GNN checkpoint is
+unavailable, the checker lazily builds a pandapower network and uses an
+actual power-flow solution; if that fallback cannot run, it rejects safely.
 
 It hardcodes the static IEEE 13-bus topology (edges, line params) and
 constructs PyG Data objects directly for the trained GNN model.
 
 This is the production path for user-initiated trades via the marketplace.
-The pandapower-based path is only used during simulation/training.
 """
 
 import torch
@@ -183,7 +182,7 @@ def create_pyg_data_standalone(
 
 class StandaloneGNNChecker:
     """
-    GNN feasibility checker that does NOT import pandapower.
+    GNN feasibility checker that imports pandapower only for its fallback.
 
     Loads the trained GNN model and checks feasibility using the static
     IEEE 13-bus topology. This is the production path for user-initiated
@@ -274,6 +273,76 @@ class StandaloneGNNChecker:
             logger.error(f"Failed to load GNN model: {e}")
             self.model_loaded = False
 
+    def _build_physics_fallback_net(self):
+        """Build a feeder using the current simulation state or household profiles."""
+        from copy import deepcopy
+        from core.attach_profiles import (
+            attach_profiles_to_network,
+            generate_synthetic_profiles,
+            load_real_profiles,
+        )
+        from core.feeder_setup import create_ieee13_feeder
+        from market.simulation_loop import get_simulation
+
+        simulation = get_simulation()
+        if simulation is not None:
+            net = deepcopy(simulation.net)
+            if not simulation.household_states:
+                max_timestep = max(0, simulation.profiles["timestamp"].nunique() - 1)
+                timestep = min(simulation.current_timestep, max_timestep)
+                attach_profiles_to_network(net, simulation.profiles, timestep)
+            return net
+
+        net = create_ieee13_feeder()
+        profiles = load_real_profiles()
+        if profiles is None:
+            profiles = generate_synthetic_profiles()
+        attach_profiles_to_network(net, profiles, 0)
+        return net
+
+    @staticmethod
+    def _check_with_powerflow(net, seller_bus: int, buyer_bus: int, amount_kwh: float) -> Dict:
+        """Check a candidate trade against baseline and post-trade power flows."""
+        from core.run_powerflow import solve_with_trade_applied
+
+        baseline, with_trade = solve_with_trade_applied(
+            net,
+            seller_bus=seller_bus,
+            buyer_bus=buyer_bus,
+            amount_kw=amount_kwh * 4,
+        )
+        result = {
+            "is_feasible": False,
+            "confidence": 1.0,
+            "check_method": "pandapower",
+            "max_feasible_amount_kwh": 0.0,
+            "max_voltage_deviation": 0.0,
+            "max_line_loading": 0.0,
+            "violated_buses": [],
+            "violated_lines": [],
+        }
+
+        if not baseline.converged:
+            result["reason"] = "Baseline power flow did not converge"
+        elif not baseline.is_feasible:
+            result["reason"] = "Current grid baseline already violates constraints"
+            result["violated_buses"] = baseline.voltage_violations
+            result["violated_lines"] = baseline.line_violations
+        elif not with_trade.converged:
+            result["reason"] = "Power flow did not converge with the proposed trade"
+        else:
+            result.update({
+                "is_feasible": with_trade.is_feasible,
+                "max_feasible_amount_kwh": amount_kwh if with_trade.is_feasible else 0.0,
+                "max_voltage_deviation": with_trade.max_voltage_deviation,
+                "max_line_loading": with_trade.max_line_loading,
+                "violated_buses": with_trade.voltage_violations,
+                "violated_lines": with_trade.line_violations,
+            })
+            if not with_trade.is_feasible:
+                result["reason"] = "Proposed trade violates grid constraints"
+        return result
+
     def check_feasibility(
         self,
         seller_bus: int,
@@ -296,22 +365,18 @@ class StandaloneGNNChecker:
             Dict with is_feasible, confidence, check_method, etc.
         """
         if not self.model_loaded:
-            # Use a conservative deterministic limit while the optional model
-            # is unavailable. This keeps small, safe marketplace trades usable
-            # without pretending that an ML prediction was made.
-            safe_limit_kwh = 1.0
-            is_feasible = amount_kwh <= safe_limit_kwh
-            return {
-                "is_feasible": is_feasible,
-                "confidence": 0.5 if is_feasible else 1.0,
-                "check_method": "conservative_fallback",
-                "max_feasible_amount_kwh": safe_limit_kwh,
-                "reason": (
-                    "Conservative fallback used while GNN model is unavailable"
-                    if is_feasible else
-                    "Requested amount exceeds conservative fallback limit"
-                ),
-            }
+            try:
+                net = self._build_physics_fallback_net()
+                return self._check_with_powerflow(net, seller_bus, buyer_bus, amount_kwh)
+            except Exception as exc:
+                logger.exception("Physics feasibility fallback is unavailable")
+                return {
+                    "is_feasible": False,
+                    "confidence": 1.0,
+                    "check_method": "physics_fallback_unavailable",
+                    "max_feasible_amount_kwh": 0.0,
+                    "reason": f"Physics feasibility fallback unavailable: {exc}",
+                }
 
         # Default voltage/loading if not provided
         if bus_voltages is None:
@@ -387,13 +452,25 @@ class StandaloneGNNChecker:
         Returns the largest kWh amount that passes the feasibility check,
         or None if even the minimum amount is infeasible.
         """
+        fallback_net = None
+        if not self.model_loaded:
+            try:
+                fallback_net = self._build_physics_fallback_net()
+            except Exception:
+                logger.exception("Could not build physics network for partial-fill search")
+                return None
+
         lo, hi = 0.0, max_amount_kwh
         best_feasible = None
 
         while hi - lo > step_kwh:
             mid = (lo + hi) / 2
-            result = self.check_feasibility(
-                seller_bus, buyer_bus, mid, bus_voltages, line_loadings,
+            result = (
+                self._check_with_powerflow(fallback_net, seller_bus, buyer_bus, mid)
+                if fallback_net is not None
+                else self.check_feasibility(
+                    seller_bus, buyer_bus, mid, bus_voltages, line_loadings,
+                )
             )
             if result["is_feasible"]:
                 best_feasible = mid
@@ -401,11 +478,17 @@ class StandaloneGNNChecker:
             else:
                 hi = mid
 
-        if best_feasible is None and self.check_feasibility(
-            seller_bus, buyer_bus, min(max_amount_kwh, step_kwh),
-            bus_voltages, line_loadings,
-        )["is_feasible"]:
-            best_feasible = min(max_amount_kwh, step_kwh)
+        if best_feasible is None:
+            minimum = min(max_amount_kwh, step_kwh)
+            minimum_result = (
+                self._check_with_powerflow(fallback_net, seller_bus, buyer_bus, minimum)
+                if fallback_net is not None
+                else self.check_feasibility(
+                    seller_bus, buyer_bus, minimum, bus_voltages, line_loadings,
+                )
+            )
+            if minimum_result["is_feasible"]:
+                best_feasible = minimum
 
         return best_feasible
 

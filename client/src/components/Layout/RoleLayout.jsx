@@ -1,12 +1,14 @@
 import { Outlet, NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
-import { useWebSocket } from '../../hooks/useWebSocket';
+import { useWebSocket } from '../../contexts/WebSocketContext';
+import { useSimulationStatus } from '../../hooks/api';
 import Header from './Header';
 import { Button, Badge } from '../../components/ui';
 
 export default function RoleLayout({ role }) {
   const { user, logout } = useAuth();
-  const { isConnected } = useWebSocket();
+  const { isConnected, lastMessage } = useWebSocket();
+  const { data: simulationStatus } = useSimulationStatus();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -34,6 +36,11 @@ export default function RoleLayout({ role }) {
 
   const items = navItems[role] || [];
   const roleTitle = role === 'admin' ? 'Operator workspace' : role === 'seller' ? 'Seller workspace' : 'Buyer workspace';
+  const latestTimestep = lastMessage?.type === 'simulation_step'
+    ? lastMessage.data?.timestep
+    : simulationStatus?.session_id !== 'none' && simulationStatus?.current_timestep > 0
+      ? simulationStatus.current_timestep - 1
+      : null;
 
   return (
     <div className="app-layout">
@@ -65,9 +72,9 @@ export default function RoleLayout({ role }) {
           <div className="network-card-icon">⌁</div>
           <div>
             <strong>Grid network</strong>
-            <span>13 active buses</span>
+            <span>13-bus feeder</span>
           </div>
-          <span className="network-live-dot" />
+          <span className={`network-live-dot ${isConnected ? '' : 'offline'}`} />
         </div>
 
         <div className="sidebar-footer">
@@ -94,8 +101,8 @@ export default function RoleLayout({ role }) {
       <div className="app-main">
         <Header
           isConnected={isConnected}
-          simulationTime={user?.bus_id != null ? `Bus ${user.bus_id}` : null}
-          isRunning={true}
+          simulationTime={latestTimestep != null ? `Step ${latestTimestep}` : null}
+          isRunning={simulationStatus?.is_running ?? false}
           roleTitle={roleTitle}
           currentPath={location.pathname}
         />

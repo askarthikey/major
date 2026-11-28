@@ -98,7 +98,11 @@ async def step_simulation(request: SimulationStepRequest = SimulationStepRequest
             detail="Cannot step while simulation is running continuously. Stop it first.",
         )
 
-    timestep_idx = request.timestep_idx or sim.current_timestep
+    timestep_idx = (
+        request.timestep_idx
+        if request.timestep_idx is not None
+        else sim.current_timestep
+    )
     result = await sim.step(timestep_idx)
 
     return result

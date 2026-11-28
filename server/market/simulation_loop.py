@@ -91,6 +91,11 @@ class SimulationLoop:
         self.current_timestep = 0
         self.is_running = False
         self.household_states: Dict[str, Dict] = {}
+        self.last_grid_state: Optional[Dict] = None
+        self.last_grid_timestep: Optional[int] = None
+        self.last_step_time_ms: Optional[float] = None
+        self.last_gate_stats: Optional[Dict] = None
+        self.last_aggregate_stats: Optional[Dict] = None
 
         # Aggregate stats
         self.state = SimulationState(
@@ -151,9 +156,27 @@ class SimulationLoop:
         baseline_pf = solve_power_flow(self.net)
         if not baseline_pf.converged:
             logger.warning(f"Timestep {timestep_idx}: baseline power flow did not converge")
+            self.last_grid_state = {
+                "converged": False,
+                "is_feasible": False,
+                "buses": [],
+                "lines": [],
+                "max_voltage_deviation": 0.0,
+                "max_line_loading": 0.0,
+                "num_voltage_violations": 0,
+                "num_line_violations": 0,
+                "solve_time_ms": baseline_pf.solve_time_ms,
+                "error": "Baseline power flow did not converge",
+            }
+            self.last_grid_timestep = timestep_idx
+            self.last_step_time_ms = (time.time() - step_start) * 1000
+            self.last_gate_stats = self.gate.get_stats()
+            self.last_aggregate_stats = self.state.model_dump()
             return {"error": "power flow did not converge", "timestep": timestep_idx}
 
         grid_state = get_grid_state_snapshot(self.net, baseline_pf)
+        self.last_grid_state = grid_state
+        self.last_grid_timestep = timestep_idx
 
         # --- 3. Generate orders ---
         orders = generate_orders_from_household_states(self.household_states)
@@ -208,6 +231,9 @@ class SimulationLoop:
 
         # Build result
         step_time_ms = (time.time() - step_start) * 1000
+        self.last_step_time_ms = round(step_time_ms, 2)
+        self.last_gate_stats = self.gate.get_stats()
+        self.last_aggregate_stats = self.state.model_dump()
         hour = (timestep_idx * 15 / 60) % 24
 
         result = {
@@ -239,6 +265,12 @@ class SimulationLoop:
                         "grid_healthy": grid_state.get("is_feasible", True),
                         "total_energy_kwh": self.state.total_energy_traded_kwh,
                         "violations_prevented": self.state.total_violations_prevented,
+                        "step_time_ms": round(step_time_ms, 2),
+                        "aggregate_stats": self.state.model_dump(),
+                        "simulation_status": self.get_state(),
+                        "gate_stats": self.gate.get_stats(),
+                        "household_states": self.household_states,
+                        "profile_source": self.data_source,
                         "trades": [
                             {
                                 "trade_id": t.trade_id,

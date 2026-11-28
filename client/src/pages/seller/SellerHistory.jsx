@@ -1,26 +1,22 @@
-import { useState, useEffect } from 'react';
-import { getMyTrades } from '../../services/api';
+import { useMyTrades } from '../../hooks/api';
 import { timeAgo } from '../../utils/formatters';
 import { PageIntro } from '../../components/ui';
 
 export default function SellerHistory() {
-  const [trades, setTrades] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const { data: trades = [], isLoading, error } = useMyTrades(100);
 
-  useEffect(() => {
-    getMyTrades(100)
-      .then(setTrades)
-      .catch(() => {})
-      .finally(() => setLoading(false));
-  }, []);
-
-  if (loading) {
+  if (isLoading) {
     return <div className="loading-overlay"><div className="spinner"></div></div>;
   }
 
   return (
     <div className="dashboard-grid">
       <PageIntro eyebrow="Seller workspace" title="Trade history" description="A record of the energy you have shared with the network." />
+      {error && (
+        <div className="alert alert-error">
+          Could not load trade history: {error.message}
+        </div>
+      )}
       <div className="card">
       <div className="card-header">
         <span className="card-title">📜 Your Trade History</span>

@@ -15,6 +15,7 @@ from typing import Optional, List
 from ledger.database import mongodb
 from api.auth import get_current_user, require_role
 from market.energy_contract import EnergyContract, contract_from_kwh
+from api.routes.websocket import broadcast_message
 
 logger = logging.getLogger(__name__)
 
@@ -163,6 +164,10 @@ async def create_listing(
     await mongodb.db["listings"].insert_one(listing_doc)
     listing_doc.pop("_id", None)
 
+    await broadcast_message({
+        "type": "listing_updated",
+        "data": {"listing_id": listing_id, "bus_id": user["bus_id"], "status": "open"},
+    })
     logger.info(f"Listing created: {listing_id} by {user['name']} (bus {user['bus_id']})")
     return listing_doc
 
@@ -230,6 +235,14 @@ async def update_listing(
         {"listing_id": listing_id}, {"_id": 0}
     )
 
+    await broadcast_message({
+        "type": "listing_updated",
+        "data": {
+            "listing_id": listing_id,
+            "bus_id": user["bus_id"],
+            "status": updated["status"],
+        },
+    })
     logger.info(f"Listing updated: {listing_id}")
     return updated
 

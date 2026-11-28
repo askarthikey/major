@@ -16,9 +16,24 @@ export default function SellerHome() {
   const { user } = useAuth();
 
   // Data from React Query
-  const { data: gridState, isLoading: gridLoading } = useGridState();
+  const { data: gridState, isLoading: gridLoading, error: gridError } = useGridState();
   const { data: allListings = [], isLoading: allListingsLoading } = useListings();
   const { data: myListings = [], isLoading: myListingsLoading } = useMyListings();
+  const householdStates = Object.values(gridState?.household_states || {});
+  const busProfileStates = householdStates.filter(
+    (household) => Number(household.bus_id) === Number(user?.bus_id),
+  );
+  const availableSurplusKw = busProfileStates.reduce(
+    (total, household) => total + (Number(household.surplus_kw) || 0),
+    0,
+  );
+  const networkStatus = !gridState
+    ? '—'
+    : !gridState.converged
+      ? 'Unavailable'
+      : gridState.is_feasible
+        ? 'Stable'
+        : 'Warning';
 
   // The active open listing for this seller
   const myListing = myListings.find(l => l.status === 'open' || l.status === 'partially_filled');
@@ -130,9 +145,32 @@ export default function SellerHome() {
       />
       <div className="stats-row">
         <StatCard label="Open listing" value={myListing ? `${(myListing.power_kw || myListing.amount_kwh_available)?.toFixed(1)} kW` : 'None'} detail={myListing ? `${Math.round(myListing.units_available || myListing.amount_kwh_available * 100)} units · visible to buyers` : 'Create one below'} />
+        <StatCard
+          label="Modeled surplus at bus"
+          value={gridState ? `${availableSurplusKw.toFixed(1)} kW` : '—'}
+          detail={gridState
+            ? `Bus ${user?.bus_id ?? '—'} profile at timestep ${gridState.simulation_timestep ?? '—'}`
+            : 'No profile snapshot'}
+          accent="green"
+        />
         <StatCard label="Incoming bids" value={bids.length} detail="Offers awaiting your review" accent="amber" />
-        <StatCard label="Network status" value="Stable" detail="AI safety gate active" accent="blue" />
+        <StatCard
+          label="Network status"
+          value={networkStatus}
+          detail={gridState?.profile_source?.replace(/_/g, ' ') || 'No grid snapshot'}
+          accent="blue"
+        />
       </div>
+      {gridError && (
+        <div className="alert alert-error">
+          Could not load grid state: {gridError.message}
+        </div>
+      )}
+      {gridState && !gridState.converged && (
+        <div className="alert alert-error">
+          {gridState.error || 'Grid power flow did not converge; the snapshot is unavailable.'}
+        </div>
+      )}
       {localSuccess && (
         <div className="alert alert-success">
           {localSuccess}
@@ -178,6 +216,10 @@ export default function SellerHome() {
                 required
                 placeholder="e.g. 5.0"
               />
+              <p className="text-xs text-muted">
+                Surplus at this bus in the displayed profile snapshot: {gridState ? `${availableSurplusKw.toFixed(2)} kW` : 'unavailable'}.
+                This is not an individual-household forecast or reserved delivery.
+              </p>
               <Input
                 label="Delivery Duration (hours)"
                 type="number"

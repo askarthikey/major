@@ -3,7 +3,7 @@ import { useVerifyChain } from '../../hooks/api';
 import { Card, Button, PageIntro } from '../../components/ui';
 
 export default function AdminLedger() {
-  const { mutate: verifyChain, isPending: loading } = useVerifyChain();
+  const { mutateAsync: verifyChain, isPending: loading } = useVerifyChain();
   const [result, setResult] = useState(null);
   const [localError, setLocalError] = useState('');
 

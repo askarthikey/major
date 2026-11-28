@@ -21,6 +21,7 @@ from ledger.database import mongodb
 from ledger.hash_chain import append_trade
 from api.auth import get_current_user, require_role
 from market.energy_contract import EnergyContract, contract_from_kwh
+from api.routes.websocket import broadcast_message
 
 logger = logging.getLogger(__name__)
 
@@ -115,6 +116,15 @@ async def place_bid(
     await mongodb.db["bids"].insert_one(bid_doc)
     bid_doc.pop("_id", None)
 
+    await broadcast_message({
+        "type": "bid_updated",
+        "data": {
+            "bid_id": bid_id,
+            "listing_id": request.listing_id,
+            "buyer_bus": user["bus_id"],
+            "status": "pending",
+        },
+    })
     logger.info(f"Bid placed: {bid_id} by {user['name']} on listing {request.listing_id}")
     return bid_doc
 
@@ -211,6 +221,26 @@ async def respond_to_bid(
         }
         await append_trade(trade_data)
 
+        await broadcast_message({
+            "type": "bid_updated",
+            "data": {
+                "bid_id": bid_id,
+                "listing_id": bid["listing_id"],
+                "buyer_bus": bid["bus_id"],
+                "seller_bus": user["bus_id"],
+                "status": "rejected",
+            },
+        })
+        await broadcast_message({
+            "type": "trade_updated",
+            "data": {
+                "trade_id": trade_data["trade_id"],
+                "bid_id": bid_id,
+                "status": "rejected",
+                "seller_bus": user["bus_id"],
+                "buyer_bus": bid["bus_id"],
+            },
+        })
         logger.info(f"Bid {bid_id} rejected by {user['name']}")
         return {"status": "rejected", "bid_id": bid_id, "message": "Bid rejected by seller."}
 
@@ -361,6 +391,38 @@ async def respond_to_bid(
     elif final_status == "rejected":
         response["message"] = reason or "Trade blocked: would cause grid violations."
         response["feasibility"] = feasibility_result
+
+    await broadcast_message({
+        "type": "bid_updated",
+        "data": {
+            "bid_id": bid_id,
+            "listing_id": bid["listing_id"],
+            "buyer_bus": bid["bus_id"],
+            "seller_bus": user["bus_id"],
+            "status": bid_status_map.get(final_status, "accepted"),
+        },
+    })
+    await broadcast_message({
+        "type": "trade_updated",
+        "data": {
+            "trade_id": trade_id,
+            "bid_id": bid_id,
+            "status": final_status,
+            "seller_bus": user["bus_id"],
+            "buyer_bus": bid["bus_id"],
+            "amount_kwh": final_amount,
+            "price_per_kwh": agreed_price,
+        },
+    })
+    if final_status in ("executed", "partial_fill"):
+        await broadcast_message({
+            "type": "listing_updated",
+            "data": {
+                "listing_id": listing["listing_id"],
+                "bus_id": user["bus_id"],
+                "status": "closed" if listing["amount_kwh_available"] - final_amount <= 0.01 else "partially_filled",
+            },
+        })
 
     return response
 

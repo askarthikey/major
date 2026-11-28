@@ -55,15 +55,15 @@ def load_real_profiles(filepath: Optional[str] = None) -> Optional[pd.DataFrame]
     """
     Load preprocessed Pecan Street household profiles from parquet.
 
-    Returns None if the processed file doesn't exist yet (caller should
-    fall back to synthetic data).
+    Returns None if the processed file doesn't exist or no parquet engine is
+    installed (callers should fall back to synthetic data).
 
     Args:
         filepath: Path to profiles parquet. Defaults to PROCESSED_PROFILES_PATH.
 
     Returns:
         DataFrame with columns: timestamp, household_id, load_kw, solar_kw
-        or None if file not found.
+        or None if the file or a parquet engine is unavailable.
     """
     path = Path(filepath) if filepath else PROCESSED_PROFILES_PATH
 
@@ -74,7 +74,16 @@ def load_real_profiles(filepath: Optional[str] = None) -> Optional[pd.DataFrame]
         )
         return None
 
-    df = pd.read_parquet(path)
+    try:
+        df = pd.read_parquet(path)
+    except ImportError as exc:
+        logger.warning(
+            "Cannot read real profiles from %s because parquet support is unavailable: %s. "
+            "Callers will use synthetic profiles; install pyarrow to enable the real dataset.",
+            path,
+            exc,
+        )
+        return None
 
     # Ensure timestamp is datetime (parquet preserves dtype, but be safe)
     df["timestamp"] = pd.to_datetime(df["timestamp"], utc=True)

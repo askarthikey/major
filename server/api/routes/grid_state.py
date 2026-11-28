@@ -18,13 +18,21 @@ def _get_grid_modules():
     try:
         from core.feeder_setup import create_ieee13_feeder, get_topology_for_visualization
         from core.run_powerflow import solve_power_flow, get_grid_state_snapshot
-        from core.attach_profiles import get_households_summary
+        from core.attach_profiles import (
+            attach_profiles_to_network,
+            generate_synthetic_profiles,
+            get_households_summary,
+            load_real_profiles,
+        )
         from market.simulation_loop import get_simulation
         return {
             "create_feeder": create_ieee13_feeder,
             "get_topology": get_topology_for_visualization,
             "solve_pf": solve_power_flow,
             "get_snapshot": get_grid_state_snapshot,
+            "attach_profiles": attach_profiles_to_network,
+            "generate_profiles": generate_synthetic_profiles,
+            "load_profiles": load_real_profiles,
             "get_households": get_households_summary,
             "get_simulation": get_simulation,
         }
@@ -44,20 +52,51 @@ async def get_topology():
     return topo
 
 
-@router.get("/state")
+@router.get("/state", response_model=GridStateResponse)
 async def get_grid_state():
-    """Get the current grid state (voltages, line loadings, violations)."""
+    """Get a current grid snapshot and the household profile state behind it."""
     mods = _get_grid_modules()
     sim = mods["get_simulation"]()
-    if sim and sim.last_grid_state:
-        return sim.last_grid_state
+    if sim is not None:
+        cached_state = getattr(sim, "last_grid_state", None)
+        if cached_state is not None:
+            return {
+                **cached_state,
+                "household_states": sim.household_states,
+                "profile_source": sim.data_source,
+                "simulation_timestep": sim.last_grid_timestep,
+                "step_time_ms": getattr(sim, "last_step_time_ms", None),
+                "gate_stats": getattr(sim, "last_gate_stats", None),
+                "aggregate_stats": getattr(sim, "last_aggregate_stats", None),
+            }
+        net = mods["create_feeder"]()
+        profiles = sim.profiles
+        profile_source = sim.data_source
+        timestep_idx = min(sim.current_timestep, max(0, profiles["timestamp"].nunique() - 1))
+    else:
+        net = mods["create_feeder"]()
+        profiles = mods["load_profiles"]()
+        if profiles is None:
+            profiles = mods["generate_profiles"]()
+            profile_source = "synthetic"
+        else:
+            profile_source = "pecan_street_real"
+        timestep_idx = 0
 
-    # No simulation running — compute a fresh snapshot
-    net = mods["create_feeder"]()
+    household_states = mods["attach_profiles"](net, profiles, timestep_idx)
     pf_result = mods["solve_pf"](net)
-    if pf_result:
-        return pf_result
-    return {"buses": [], "lines": [], "converged": False}
+    snapshot = mods["get_snapshot"](net, pf_result)
+    if not pf_result.converged:
+        snapshot["is_feasible"] = False
+        snapshot.setdefault("buses", [])
+        snapshot.setdefault("lines", [])
+        snapshot.setdefault("error", "Power flow did not converge")
+    return {
+        **snapshot,
+        "household_states": household_states,
+        "profile_source": profile_source,
+        "simulation_timestep": timestep_idx,
+    }
 
 
 @router.get("/households")

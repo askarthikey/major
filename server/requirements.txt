@@ -3,6 +3,7 @@ torch
 torch-geometric
 numpy
 pandas
+pyarrow
 scikit-learn
 scipy
 xgboost>=2.0,<3.0

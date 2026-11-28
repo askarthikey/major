@@ -105,9 +105,8 @@ export const useTradeStats = () => useQuery({
   queryFn: api.getTradeStats
 });
 
-export const useVerifyChain = () => useQuery({
-  queryKey: ['trades', 'verify'],
-  queryFn: api.verifyChain
+export const useVerifyChain = () => useMutation({
+  mutationFn: api.verifyChain,
 });
 
 export const useMyTrades = (limit = 50) => useQuery({
@@ -122,6 +121,12 @@ export const useAdminStats = () => useQuery({
 });
 
 // --- Simulation Hooks ---
+export const useSimulationStatus = () => useQuery({
+  queryKey: ['simulation', 'status'],
+  queryFn: api.getSimulationStatus,
+  refetchInterval: 10_000,
+});
+
 export const useStartSimulation = () => {
   const queryClient = useQueryClient();
   return useMutation({

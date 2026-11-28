@@ -1,6 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
-import { useWebSocket } from '../../hooks/useWebSocket';
 import GridGraph from '../../components/Grid/GridGraph';
 import {
   useGridState,
@@ -13,10 +12,9 @@ import { Card, Button, Input, Badge, PageIntro, StatCard } from '../../component
 
 export default function BuyerHome() {
   const { user } = useAuth();
-  const { lastMessage } = useWebSocket();
 
   // Data from React Query
-  const { data: gridState, isLoading: gridLoading } = useGridState();
+  const { data: gridState, isLoading: gridLoading, error: gridError } = useGridState();
   const { data: listings = [], isLoading: listingsLoading } = useListings();
   const { data: myBids = [], isLoading: bidsLoading } = useMyBids();
   const { mutate: placeBid, isPending: bidLoading } = usePlaceBid();
@@ -30,13 +28,18 @@ export default function BuyerHome() {
   const [localError, setLocalError] = useState('');
   const [localSuccess, setLocalSuccess] = useState('');
 
-  // Sync WebSocket updates with React Query cache
-  useEffect(() => {
-    if (lastMessage?.type === 'simulation_step' && lastMessage.data?.grid_state) {
-      // In a real app, we'd use queryClient.setQueryData here
-      // For now, we'll keep the UI responsive to WS
-    }
-  }, [lastMessage]);
+  const householdStates = Object.values(gridState?.household_states || {});
+  const totalModeledSurplusKw = householdStates.reduce(
+    (total, household) => total + (Number(household.surplus_kw) || 0),
+    0,
+  );
+  const networkStatus = !gridState
+    ? '—'
+    : !gridState.converged
+      ? 'Unavailable'
+      : gridState.is_feasible
+        ? 'Stable'
+        : 'Warning';
 
   const handleSelectListing = (listing) => {
     setSelectedListing(listing);
@@ -101,8 +104,31 @@ export default function BuyerHome() {
       <div className="stats-row">
         <StatCard label="Available offers" value={listings.length} detail="Open listings nearby" />
         <StatCard label="My bids" value={myBids.length} detail="Offers in your pipeline" accent="amber" />
-        <StatCard label="Network status" value="Stable" detail="Grid-aware matching active" accent="blue" />
+        <StatCard
+          label="Modeled profile surplus"
+          value={gridState ? `${totalModeledSurplusKw.toFixed(1)} kW` : '—'}
+          detail={gridState
+            ? `Profile timestep ${gridState.simulation_timestep ?? '—'}; not a forecast`
+            : 'No profile snapshot'}
+          accent="green"
+        />
+        <StatCard
+          label="Network status"
+          value={networkStatus}
+          detail={gridState?.profile_source?.replace(/_/g, ' ') || 'No grid snapshot'}
+          accent="blue"
+        />
       </div>
+      {gridError && (
+        <div className="alert alert-error">
+          Could not load grid state: {gridError.message}
+        </div>
+      )}
+      {gridState && !gridState.converged && (
+        <div className="alert alert-error">
+          {gridState.error || 'Grid power flow did not converge; the snapshot is unavailable.'}
+        </div>
+      )}
       {localSuccess && (
         <div className="alert alert-success">
           {localSuccess}
@@ -223,7 +249,7 @@ export default function BuyerHome() {
                   <div className={`alert ${preview.feasible ? 'alert-success' : 'alert-error'}`}>
                     {preview.feasible
                       ? `Feasible at ${preview.feasible.power_kw.toFixed(2)} kW for ${preview.feasible.duration_hours.toFixed(2)} h (${preview.feasible.units} units).`
-                      : 'No safe transfer is available for this request right now.'}
+                      : preview.reason || 'No safe transfer is available for this request right now.'}
                     <div className="text-xs mt-sm">
                       Confidence {(preview.confidence * 100).toFixed(1)}% · Capacity is advisory and checked again on acceptance.
                     </div>

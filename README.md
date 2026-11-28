@@ -15,19 +15,19 @@
 ```
 ┌─────────────────────────────────────────────────────────────┐
 │ LAYER 4: Dashboard & Ledger (React + WebSockets + MongoDB)  │
-│   - Live trade feed, grid visualization, congestion coloring│
+│   - Live grid visualization and refreshed market views      │
 │   - SHA-256 hash-chained tamper-evident trade ledger        │
 ├─────────────────────────────────────────────────────────────┤
 │ LAYER 3: Market Engine (Python / FastAPI)                    │
 │   - Double auction: match bids/asks by price                 │
-│   - Every matched trade → GNN feasibility gate check         │
+│   - Matched trades → GNN gate or physics fallback            │
 ├─────────────────────────────────────────────────────────────┤
 │ LAYER 2: GNN Feasibility Model + Forecasting (PyTorch)       │
-│   - GNN predicts voltage/line-loading impact of trades       │
-│   - LSTM forecasts near-term load/solar per household        │
+│   - GNN predicts voltage/line-loading impact when available  │
+│   - Saved LSTM model is not connected to live forecasts       │
 ├─────────────────────────────────────────────────────────────┤
 │ LAYER 1: Grid Simulation (pandapower)                        │
-│   - IEEE 13-bus test feeder with real household profiles      │
+│   - IEEE 13-bus feeder with real or synthetic profiles        │
 │   - Ground-truth power flow solver for GNN training labels   │
 └─────────────────────────────────────────────────────────────┘
 ```
@@ -102,11 +102,44 @@ npm run dev
 - **Dashboard**: http://localhost:5173
 - **API Docs**: http://localhost:8000/docs
 
+## Runtime behavior and current limitations
+
+- **Grid state and profiles:** `GET /api/grid/state` returns the latest completed
+  simulation snapshot when one exists. Before a simulation step, the route
+  computes a power-flow snapshot from Pecan Street profiles when available, or
+  generated synthetic profiles otherwise. If a parquet engine is missing, the
+  server logs a warning and uses synthetic profiles; install the declared
+  `pyarrow` dependency to read the processed real dataset. The response includes
+  each modeled household's load, solar generation, surplus, profile source, and
+  timestep.
+- **Surplus shown in dashboards:** Buyer surplus is the sum across modeled
+  households; seller surplus is the profile aggregate at the seller's bus.
+  Accounts are mapped to buses, not individual modeled households. These are
+  profile snapshots—not live meter readings, forecasts, reserved supply, or
+  guarantees for the full listing duration. The saved forecasting model is not
+  currently connected to a live forecast endpoint.
+- **Feasibility checks:** The simulation uses its configured GNN inference
+  engine. Marketplace checks use the standalone GNN when its checkpoint loads;
+  otherwise they lazily use pandapower against the current simulation network
+  or a profile-populated feeder. If that physics fallback cannot be built or
+  run, the marketplace check rejects the request rather than approving an
+  arbitrary energy amount. A physics fallback is still limited to the profile
+  state available at check time; it does not reserve future grid capacity.
+- **Live updates:** The frontend uses one WebSocket connection to `/ws/live`.
+  `VITE_WS_URL` may be a WebSocket origin or end in `/ws` or `/ws/live`; the
+  client normalizes it to the backend route. Simulation messages update the
+  grid and simulation-status caches. Listing, bid, and trade events invalidate
+  their React Query caches so buyer, seller, and admin views reload current
+  records.
+- **Ledger verification:** Verification is an on-demand user action backed by
+  the existing GET endpoint; the frontend models the action as a mutation to
+  avoid running it automatically whenever the ledger page mounts.
+
 ## 🔬 Core Innovation
 
 Existing P2P energy trading research matches buyers/sellers purely on price, ignoring whether the local grid can physically handle the resulting power flows. This project introduces a **Graph Neural Network (GNN) feasibility gate** that checks every matched trade against grid physics constraints before execution.
 
-The GNN is trained on thousands of pandapower-labeled examples to approximate power flow analysis, running orders of magnitude faster than the full physics solver — making real-time feasibility checking viable in a live trading market.
+When a compatible checkpoint is available, the GNN is trained on pandapower-labeled examples to approximate power-flow analysis. Marketplace checks fall back to the pandapower solver when the standalone GNN is unavailable, and fail closed if neither can check the request. The GNN path can be faster than a full physics solve, but learned predictions and profile snapshots are not a formal safety guarantee.
 
 ## 📊 Key Evaluation Metrics
 1. **Accuracy**: GNN vs pandapower ground truth (precision/recall/F1, false-negative rate)

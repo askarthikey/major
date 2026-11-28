@@ -1,30 +1,23 @@
-import React, { useState, useEffect } from 'react';
-import { useWebSocket } from '../../hooks/useWebSocket';
+import { useWebSocket } from '../../contexts/WebSocketContext';
 import GridGraph from '../../components/Grid/GridGraph';
 import CongestionPanel from '../../components/Grid/CongestionPanel';
 import AISafetyStats from '../../components/Grid/AISafetyStats';
-import { useGridState } from '../../hooks/api';
+import { useGridState, useSimulationStatus } from '../../hooks/api';
 import { Card, PageIntro } from '../../components/ui';
 
 export default function AdminGrid() {
-  const { lastMessage } = useWebSocket();
-  const { data: gridState, isLoading: gridLoading } = useGridState();
-
-  const [safetyStats, setSafetyStats] = useState({
-    avg_latency: '0.21',
-    violations_prevented: 0,
-    safety_rate: '98.5'
-  });
-
-  useEffect(() => {
-    if (lastMessage?.type === 'simulation_step' && lastMessage.data?.grid_state) {
-      // The gridState from React Query will update when simulation steps are triggered via mutations
-    }
-
-    if (lastMessage?.type === 'safety_stats') {
-      setSafetyStats(lastMessage.data);
-    }
-  }, [lastMessage]);
+  const { isConnected } = useWebSocket();
+  const { data: gridState, isLoading: gridLoading, error: gridError } = useGridState();
+  const { data: simulationStatus } = useSimulationStatus();
+  const safetyStats = {
+    isConnected,
+    isRunning: simulationStatus?.is_running ?? false,
+    stepTimeMs: gridState?.step_time_ms,
+    violationsPrevented:
+      gridState?.aggregate_stats?.total_violations_prevented ??
+      simulationStatus?.total_violations_prevented,
+    feasibleRate: gridState?.gate_stats?.feasibility_rate,
+  };
 
   if (gridLoading) {
     return (
@@ -42,6 +35,16 @@ export default function AdminGrid() {
         title="Grid state"
         description="Watch the feeder breathe in real time. Every trade is measured against the network before it moves."
       />
+      {gridError && (
+        <div className="alert alert-error">
+          Could not load grid state: {gridError.message}
+        </div>
+      )}
+      {gridState && !gridState.converged && (
+        <div className="alert alert-error">
+          {gridState.error || 'Grid power flow did not converge; the snapshot is unavailable.'}
+        </div>
+      )}
       <div className="main-grid">
         <div className="flex flex-col gap-lg">
           <AISafetyStats stats={safetyStats} />

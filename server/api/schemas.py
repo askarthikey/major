@@ -36,14 +36,21 @@ class TradeResponse(BaseModel):
 
 class GridStateResponse(BaseModel):
     converged: bool
-    is_feasible: bool
-    buses: List[Dict[str, Any]]
-    lines: List[Dict[str, Any]]
-    max_voltage_deviation: float
-    max_line_loading: float
-    num_voltage_violations: int
-    num_line_violations: int
-    solve_time_ms: float
+    is_feasible: bool = False
+    buses: List[Dict[str, Any]] = Field(default_factory=list)
+    lines: List[Dict[str, Any]] = Field(default_factory=list)
+    max_voltage_deviation: float = 0.0
+    max_line_loading: float = 0.0
+    num_voltage_violations: int = 0
+    num_line_violations: int = 0
+    solve_time_ms: float = 0.0
+    household_states: Dict[str, Dict[str, Any]] = Field(default_factory=dict)
+    profile_source: Optional[str] = None
+    simulation_timestep: Optional[int] = None
+    error: Optional[str] = None
+    step_time_ms: Optional[float] = None
+    gate_stats: Optional[Dict[str, Any]] = None
+    aggregate_stats: Optional[Dict[str, Any]] = None
 
 
 class TopologyResponse(BaseModel):

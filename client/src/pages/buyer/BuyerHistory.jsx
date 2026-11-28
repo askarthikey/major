@@ -1,31 +1,25 @@
-import { useState, useEffect } from 'react';
-import { getMyTrades, getMyBids } from '../../services/api';
+import { useState } from 'react';
+import { useMyBids, useMyTrades } from '../../hooks/api';
 import { timeAgo } from '../../utils/formatters';
 import { PageIntro } from '../../components/ui';
 
 export default function BuyerHistory() {
-  const [trades, setTrades] = useState([]);
-  const [bids, setBids] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const { data: trades = [], isLoading: tradesLoading, error: tradesError } = useMyTrades(100);
+  const { data: bids = [], isLoading: bidsLoading, error: bidsError } = useMyBids();
   const [tab, setTab] = useState('bids');
 
-  useEffect(() => {
-    Promise.all([
-      getMyTrades(100).catch(() => []),
-      getMyBids().catch(() => []),
-    ]).then(([t, b]) => {
-      setTrades(t);
-      setBids(b);
-    }).finally(() => setLoading(false));
-  }, []);
-
-  if (loading) {
+  if (tradesLoading || bidsLoading) {
     return <div className="loading-overlay"><div className="spinner"></div></div>;
   }
 
   return (
     <div className="dashboard-grid">
       <PageIntro eyebrow="Buyer workspace" title="Bids & trades" description="Follow your offers from first click to completed exchange." />
+      {(tradesError || bidsError) && (
+        <div className="alert alert-error">
+          Could not load history: {(tradesError || bidsError).message}
+        </div>
+      )}
       <div className="card">
       <div className="card-header">
         <span className="card-title">📜 My Bids & Trades</span>
