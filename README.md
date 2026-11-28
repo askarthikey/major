@@ -123,6 +123,10 @@ and redeploy the frontend:
 - `VITE_API_URL=https://<render-service>.onrender.com/api`
 - `VITE_WS_URL=wss://<render-service>.onrender.com`
 
+Set Vercel's **Root Directory** to `client`. The `client/vercel.json` config
+rewrites frontend routes to the Vite entry point so React Router routes work
+when opened directly or refreshed.
+
 For this deployment, the backend URL is
 `https://major-api-81nd.onrender.com`. The local Vite environment file is
 `client/.env`; Vercel builds do not use that ignored local file, so set both
