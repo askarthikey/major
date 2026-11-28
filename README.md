@@ -203,6 +203,66 @@ The defaults are five members per family, 50 maximum epochs, and patience 10.
 Use `--members`, `--epochs`, and `--patience` to adjust training, and
 `--checkpoints` and `--output` to select output paths.
 
+### Boosting Experiments
+
+The boosting pipeline combines the saved normal, ensemble, and bagged
+predictors with new neural and tree-based boosters. It trains AdaBoost-style
+and logistic-gradient stages for GraphSAGE, GAT, GRGN, and MLP; GCN is omitted
+from neural boosting because GraphSAGE was the stronger validation candidate.
+Each neural stage is trained with a maximum of 50 epochs and validation-F1
+early stopping (patience 10), with up to five stages per architecture/method.
+The logistic-gradient method fits the negative gradient of cost-sensitive
+binary log loss in logit space. Infeasible examples receive 3x weight in the
+neural and tree training objectives.
+
+XGBoost and LightGBM use the same 32-dimensional flat features as the MLP.
+Each tree model searches six small parameter configurations, uses validation
+early stopping, and retains the configuration selected by validation safety
+recall and Brier score. AdaBoost variants without a weak learner better than
+chance are recorded as skipped rather than replaced with a fallback model.
+
+The validation-only candidate screen starts from the five normal models, the
+five strongest existing ensemble configurations, the five strongest bagging
+configurations, and up to ten new boosted predictors. It keeps 14 candidates
+while requiring coverage from normal, ensemble, bagging, AdaBoost,
+logit-gradient, XGBoost, and LightGBM sources. The evaluator tests all 14
+singletons and 91 pairs (105 subsets total), with uniform, inverse-Brier, and
+optimized-Brier weights (315 configurations). Validation selects candidates,
+weights, and the threshold; the chronological test split is reserved for final
+reporting.
+
+Run from the repository root in PowerShell:
+
+```powershell
+cd server
+..\.venv\Scripts\python.exe -m ml.gnn.boosting
+```
+
+The full report is written to
+[evaluation/figures/boosting_results.json](./evaluation/figures/boosting_results.json);
+neural stage manifests/checkpoints and tree model files are stored under
+[server/ml/gnn/checkpoints/boosting/](./server/ml/gnn/checkpoints/boosting/).
+Use `--stages`, `--epochs`, `--patience`, `--batch-size`, `--checkpoints`, and
+`--output` to adjust the run or its output locations.
+
+#### Completed Run
+
+The full CPU run used chronological splits of 20,989 training, 4,507 validation,
+and 4,504 test samples. All eight neural variants produced checkpoints:
+AdaBoost-style models retained 2 GraphSAGE stages and 1 stage each for GAT,
+GRGN, and MLP; all four logit-gradient models retained 5 stages. The tree
+search selected XGBoost (`max_depth=5`, `learning_rate=0.1`, 518 boosting
+iterations) and LightGBM (`num_leaves=15`, `learning_rate=0.1`, 358 iterations).
+
+Validation selected the XGBoost + LightGBM pair with optimized-Brier weights
+0.2552 and 0.7448, respectively, and a 0.0621 decision threshold. On the
+held-out test split at that validation-selected threshold, accuracy was 0.9964,
+precision 0.9958, recall 1.0000, F1 0.9979, Brier score 0.00105, and
+dangerous-error rate 0.0232. The validation constraint was at most 0.02
+dangerous-error rate; the held-out rate exceeded it, so the constraint should
+not be considered guaranteed out of sample. At the conventional 0.5 threshold,
+test dangerous-error rate was 0.0101.
+
 ## 🎯 SDGs
 - **SDG 7**: Affordable & Clean Energy
 - **SDG 9**: Industry, Innovation & Infrastructure

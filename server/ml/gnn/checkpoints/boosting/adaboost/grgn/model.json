@@ -1,0 +1,45 @@
+{
+  "architecture": "grgn",
+  "method": "adaboost",
+  "stage_count": 1,
+  "stage_weights": [
+    1.871952772140503
+  ],
+  "initial_logit": 0.0,
+  "learning_rate": 0.3,
+  "training": {
+    "architecture": "grgn",
+    "method": "adaboost",
+    "status": "trained",
+    "stage_count": 1,
+    "stages": [
+      {
+        "epochs_trained": 16,
+        "best_epoch": 6,
+        "best_validation_metrics": {
+          "accuracy": 0.9776,
+          "precision": 0.9937,
+          "recall": 0.9789,
+          "f1": 0.9862,
+          "auc_roc": 0.9959,
+          "true_negatives": 795,
+          "false_positives": 23,
+          "false_negatives": 78,
+          "true_positives": 3611,
+          "dangerous_error_rate": 0.0281,
+          "conservative_error_rate": 0.0211,
+          "false_negative_rate": 0.0281,
+          "total_infeasible": 818,
+          "total_feasible": 3689,
+          "threshold": 0.5
+        },
+        "best_validation_brier_score": 0.018830440365316704,
+        "checkpoint": "C:\\Users\\naska\\coding\\projects\\major\\server\\ml\\gnn\\checkpoints\\boosting\\adaboost\\grgn\\stage_01.pt",
+        "stage": 1,
+        "weighted_error": 0.023114586100884352,
+        "alpha": 1.8719527551718564
+      }
+    ],
+    "checkpoint_dir": "C:\\Users\\naska\\coding\\projects\\major\\server\\ml\\gnn\\checkpoints\\boosting\\adaboost\\grgn"
+  }
+}

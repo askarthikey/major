@@ -1,0 +1,72 @@
+{
+  "architecture": "graphsage",
+  "method": "adaboost",
+  "stage_count": 2,
+  "stage_weights": [
+    2.078613519668579,
+    0.8563759922981262
+  ],
+  "initial_logit": 0.0,
+  "learning_rate": 0.3,
+  "training": {
+    "architecture": "graphsage",
+    "method": "adaboost",
+    "status": "trained",
+    "stage_count": 2,
+    "stages": [
+      {
+        "epochs_trained": 42,
+        "best_epoch": 32,
+        "best_validation_metrics": {
+          "accuracy": 0.9769,
+          "precision": 0.9981,
+          "recall": 0.9737,
+          "f1": 0.9857,
+          "auc_roc": 0.9967,
+          "true_negatives": 811,
+          "false_positives": 7,
+          "false_negatives": 97,
+          "true_positives": 3592,
+          "dangerous_error_rate": 0.0086,
+          "conservative_error_rate": 0.0263,
+          "false_negative_rate": 0.0086,
+          "total_infeasible": 818,
+          "total_feasible": 3689,
+          "threshold": 0.5
+        },
+        "best_validation_brier_score": 0.01851290596312332,
+        "checkpoint": "C:\\Users\\naska\\coding\\projects\\major\\server\\ml\\gnn\\checkpoints\\boosting\\adaboost\\graphsage\\stage_01.pt",
+        "stage": 1,
+        "weighted_error": 0.015409724067256235,
+        "alpha": 2.0786134240134038
+      },
+      {
+        "epochs_trained": 32,
+        "best_epoch": 22,
+        "best_validation_metrics": {
+          "accuracy": 0.9507,
+          "precision": 0.9561,
+          "recall": 0.9851,
+          "f1": 0.9704,
+          "auc_roc": 0.9878,
+          "true_negatives": 651,
+          "false_positives": 167,
+          "false_negatives": 55,
+          "true_positives": 3634,
+          "dangerous_error_rate": 0.2042,
+          "conservative_error_rate": 0.0149,
+          "false_negative_rate": 0.2042,
+          "total_infeasible": 818,
+          "total_feasible": 3689,
+          "threshold": 0.5
+        },
+        "best_validation_brier_score": 0.036315318533481515,
+        "checkpoint": "C:\\Users\\naska\\coding\\projects\\major\\server\\ml\\gnn\\checkpoints\\boosting\\adaboost\\graphsage\\stage_02.pt",
+        "stage": 2,
+        "weighted_error": 0.1528071088941313,
+        "alpha": 0.8563760016897913
+      }
+    ],
+    "checkpoint_dir": "C:\\Users\\naska\\coding\\projects\\major\\server\\ml\\gnn\\checkpoints\\boosting\\adaboost\\graphsage"
+  }
+}

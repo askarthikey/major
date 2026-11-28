@@ -1,0 +1,45 @@
+{
+  "architecture": "mlp",
+  "method": "adaboost",
+  "stage_count": 1,
+  "stage_weights": [
+    2.4731392860412598
+  ],
+  "initial_logit": 0.0,
+  "learning_rate": 0.3,
+  "training": {
+    "architecture": "mlp",
+    "method": "adaboost",
+    "status": "trained",
+    "stage_count": 1,
+    "stages": [
+      {
+        "epochs_trained": 50,
+        "best_epoch": 44,
+        "best_validation_metrics": {
+          "accuracy": 0.9865,
+          "precision": 0.9911,
+          "recall": 0.9924,
+          "f1": 0.9917,
+          "auc_roc": 0.999,
+          "true_negatives": 785,
+          "false_positives": 33,
+          "false_negatives": 28,
+          "true_positives": 3661,
+          "dangerous_error_rate": 0.0403,
+          "conservative_error_rate": 0.0076,
+          "false_negative_rate": 0.0403,
+          "total_infeasible": 818,
+          "total_feasible": 3689,
+          "threshold": 0.5
+        },
+        "best_validation_brier_score": 0.00937655166894124,
+        "checkpoint": "C:\\Users\\naska\\coding\\projects\\major\\server\\ml\\gnn\\checkpoints\\boosting\\adaboost\\mlp\\stage_01.pt",
+        "stage": 1,
+        "weighted_error": 0.007059627282043496,
+        "alpha": 2.473139178713511
+      }
+    ],
+    "checkpoint_dir": "C:\\Users\\naska\\coding\\projects\\major\\server\\ml\\gnn\\checkpoints\\boosting\\adaboost\\mlp"
+  }
+}
