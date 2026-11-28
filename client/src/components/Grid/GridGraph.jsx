@@ -3,9 +3,26 @@ import * as d3 from 'd3';
 import { getGridTopology } from '../../services/api';
 import { getVoltageColor, getLoadingColor } from '../../utils/formatters';
 
-export default function GridGraph({ gridState, highlightBus, listings = [], role, onBusClick }) {
+export default function GridGraph({
+  gridState,
+  highlightBus,
+  listings = [],
+  role,
+  onBusClick,
+  myListingId,
+}) {
   const svgRef = useRef(null);
+  const onBusClickRef = useRef(onBusClick);
+  const myListingIdRef = useRef(myListingId);
   const [topology, setTopology] = useState(null);
+
+  useEffect(() => {
+    onBusClickRef.current = onBusClick;
+  }, [onBusClick]);
+
+  useEffect(() => {
+    myListingIdRef.current = myListingId;
+  }, [myListingId]);
 
   // Fetch topology once (it's static)
   useEffect(() => {
@@ -19,6 +36,7 @@ export default function GridGraph({ gridState, highlightBus, listings = [], role
     if (!topology || !svgRef.current) return;
 
     const svg = d3.select(svgRef.current);
+    const currentMyListingId = myListingIdRef.current;
     svg.selectAll('*').remove();
 
     const width = svgRef.current.clientWidth || 600;
@@ -45,9 +63,31 @@ export default function GridGraph({ gridState, highlightBus, listings = [], role
       });
     }
 
-    // Build listings lookup by bus_id
-    const listingByBus = {};
-    listings.forEach(l => { listingByBus[l.bus_id] = l; });
+    const listingSummaryByBus = new Map();
+    listings.forEach((listing) => {
+      const busId = Number(listing.bus_id);
+      if (!Number.isInteger(busId)) return;
+
+      const summary = listingSummaryByBus.get(busId) || {
+        count: 0,
+        totalPowerKw: 0,
+        lowestPrice: Infinity,
+        includesMyListing: false,
+      };
+      const explicitPowerKw = Number(listing.power_kw);
+      const energyKwh = Number(listing.amount_kwh_available);
+      const durationHours = Number(listing.duration_hours) || 1;
+      const powerKw = Number.isFinite(explicitPowerKw) && explicitPowerKw > 0
+        ? explicitPowerKw
+        : energyKwh / durationHours;
+      const price = Number(listing.asking_price_per_kwh);
+
+      summary.count += 1;
+      summary.totalPowerKw += Number.isFinite(powerKw) ? powerKw : 0;
+      if (Number.isFinite(price)) summary.lowestPrice = Math.min(summary.lowestPrice, price);
+      if (listing.listing_id === currentMyListingId) summary.includesMyListing = true;
+      listingSummaryByBus.set(busId, summary);
+    });
 
     // Fixed positions for a cleaner layout (IEEE 13-bus specific)
     const positions = {
@@ -177,10 +217,21 @@ export default function GridGraph({ gridState, highlightBus, listings = [], role
       .join('g')
       .attr('class', 'node-group')
       .attr('transform', d => `translate(${d.x}, ${d.y})`)
-      .style('cursor', onBusClick ? 'pointer' : 'default')
+      .style('cursor', onBusClickRef.current ? 'pointer' : 'default')
       .on('click', (event, d) => {
-        if (onBusClick) onBusClick(d.id);
+        if (onBusClickRef.current) onBusClickRef.current(d.id);
       });
+
+    nodeGroups.filter((node) => listingSummaryByBus.has(node.id))
+      .append('circle')
+      .attr('class', 'listing-bus-ring')
+      .attr('r', (node) => node.id === highlightBus ? 24 : 19)
+      .attr('fill', 'none')
+      .attr('stroke', 'var(--accent-primary)')
+      .attr('stroke-width', 1.5)
+      .attr('stroke-dasharray', '3 3')
+      .attr('opacity', 0.9)
+      .style('pointer-events', 'none');
 
     // Node circles
     nodeGroups.append('circle')
@@ -254,58 +305,76 @@ export default function GridGraph({ gridState, highlightBus, listings = [], role
         return v ? `${(v * 100).toFixed(1)}%` : '';
       });
 
-    // Listing price tags (for buyer view)
-    if (role === 'buyer' && listings.length > 0) {
-      nodes.forEach(node => {
-        const listing = listingByBus[node.id];
-        if (listing) {
-          const g = svg.append('g')
-            .attr('transform', `translate(${node.x + 16}, ${node.y - 16})`)
-            .style('cursor', 'pointer')
-            .on('click', () => { if (onBusClick) onBusClick(node.id); });
+    nodes.forEach((node) => {
+      const summary = listingSummaryByBus.get(node.id);
+      if (!summary) return;
 
-          g.append('rect')
-            .attr('rx', 4).attr('ry', 4)
-            .attr('width', 50).attr('height', 20)
-            .attr('fill', 'var(--accent-green-dim)')
-            .attr('stroke', 'var(--accent-green)')
-            .attr('stroke-width', 1);
+      const badgeWidth = 100;
+      const badgeHeight = 32;
+      const badgeX = node.x < width * 0.72 ? node.x + 20 : node.x - badgeWidth - 8;
+      const badgeY = node.y < 72 ? node.y + 16 : node.y - 43;
+      const label = role === 'seller' && summary.includesMyListing
+        ? 'YOUR LISTING'
+        : `${summary.count} ${summary.count === 1 ? 'OFFER' : 'OFFERS'}`;
+      const priceLabel = Number.isFinite(summary.lowestPrice)
+        ? `₹${summary.lowestPrice.toFixed(2)}`
+        : 'price n/a';
 
-          g.append('text')
-            .attr('x', 25).attr('y', 14)
-            .attr('text-anchor', 'middle')
-            .attr('fill', 'var(--accent-green)')
-            .attr('font-size', '9px')
-            .attr('font-weight', '600')
-            .attr('font-family', 'var(--font-mono)')
-            .text(`₹${listing.asking_price_per_kwh.toFixed(1)}`);
-        }
-      });
-    }
+      const badge = svg.append('g')
+        .attr('class', 'listing-badge')
+        .attr('transform', `translate(${badgeX}, ${badgeY})`)
+        .attr('role', onBusClickRef.current ? 'button' : null)
+        .attr('tabindex', onBusClickRef.current ? 0 : null)
+        .attr(
+          'aria-label',
+          `Bus ${node.id}: ${summary.count} active offers, ${summary.totalPowerKw.toFixed(1)} kilowatts listed, lowest price ${priceLabel}`,
+        )
+        .style('cursor', onBusClickRef.current ? 'pointer' : 'default')
+        .on('click', () => {
+          if (onBusClickRef.current) onBusClickRef.current(node.id);
+        })
+        .on('keydown', (event) => {
+          if (onBusClickRef.current && (event.key === 'Enter' || event.key === ' ')) {
+            event.preventDefault();
+            onBusClickRef.current(node.id);
+          }
+        });
 
-    // Listing indicators for seller view (show which buses have surplus)
-    if (role === 'seller' && listings.length > 0) {
-      nodes.forEach(node => {
-        const listing = listingByBus[node.id];
-        if (listing && node.id !== highlightBus) {
-          svg.append('circle')
-            .attr('cx', node.x + 14)
-            .attr('cy', node.y - 14)
-            .attr('r', 5)
-            .attr('fill', 'var(--accent-blue)')
-            .attr('stroke', 'var(--bg-primary)')
-            .attr('stroke-width', 1.5);
-        }
-      });
-    }
+      badge.append('title')
+        .text(
+          `Bus ${node.id}: ${summary.count} active offers · ${summary.totalPowerKw.toFixed(2)} kW listed · lowest ask ${priceLabel}`,
+        );
+      badge.append('rect')
+        .attr('width', badgeWidth)
+        .attr('height', badgeHeight)
+        .attr('rx', 6)
+        .attr('fill', 'var(--accent-green-dim)')
+        .attr('stroke', 'var(--accent-primary)')
+        .attr('stroke-width', 1);
+      badge.append('text')
+        .attr('x', 7)
+        .attr('y', 12)
+        .attr('fill', 'var(--accent-primary)')
+        .attr('font-size', '8px')
+        .attr('font-weight', '700')
+        .text(label);
+      badge.append('text')
+        .attr('x', 7)
+        .attr('y', 25)
+        .attr('fill', 'var(--text-primary)')
+        .attr('font-size', '8px')
+        .attr('font-family', 'var(--font-mono)')
+        .text(`${summary.totalPowerKw.toFixed(1)} kW · ${priceLabel}`);
+    });
 
     // Legend
-    const legend = svg.append('g').attr('transform', `translate(${width - 140}, ${height - 60})`);
+    const legend = svg.append('g').attr('transform', `translate(${width - 140}, ${height - 78})`);
     
     const legendItems = [
       { color: 'var(--accent-green)', label: 'Normal' },
       { color: 'var(--accent-amber)', label: 'Warning' },
       { color: 'var(--accent-red)', label: 'Violation' },
+      { color: 'var(--accent-primary)', label: 'Active listing' },
     ];
 
     legendItems.forEach((item, i) => {
@@ -330,8 +399,10 @@ export default function GridGraph({ gridState, highlightBus, listings = [], role
   return (
     <div className="card">
       <div className="card-header">
-        <span className="card-title">⚡ Grid Network Topology</span>
-        <span className="text-xs text-muted">IEEE 13-Bus Test Feeder</span>
+        <span className="card-title">⚡ Grid Network & Listings</span>
+        <span className="text-xs text-muted">
+          IEEE 13-Bus · {listings.length} active offer{listings.length === 1 ? '' : 's'}
+        </span>
       </div>
       <div className="grid-viz-container">
         <svg ref={svgRef}></svg>

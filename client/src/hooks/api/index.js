@@ -39,11 +39,36 @@ export const useCreateListing = () => {
   });
 };
 
+function mergeUpdatedListing(cachedListings, updatedListing, openListingsOnly = false) {
+  if (!Array.isArray(cachedListings)) return cachedListings;
+  const existing = cachedListings.some(
+    (listing) => listing.listing_id === updatedListing.listing_id,
+  );
+  const withoutUpdated = cachedListings.filter(
+    (listing) => listing.listing_id !== updatedListing.listing_id,
+  );
+
+  if (openListingsOnly && updatedListing.status !== 'open') return withoutUpdated;
+  if (!existing) return cachedListings;
+
+  return cachedListings.map((listing) => (
+    listing.listing_id === updatedListing.listing_id
+      ? { ...listing, ...updatedListing }
+      : listing
+  ));
+}
+
 export const useUpdateListing = () => {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ listingId, updates }) => api.updateListing(listingId, updates),
-    onSuccess: (_, variables) => {
+    onSuccess: (updatedListing) => {
+      queryClient.setQueryData(['listings', 'mine'], (previous) => (
+        mergeUpdatedListing(previous, updatedListing)
+      ));
+      queryClient.setQueryData(['listings', 'open'], (previous) => (
+        mergeUpdatedListing(previous, updatedListing, true)
+      ));
       queryClient.invalidateQueries({ queryKey: ['listings'] });
       queryClient.invalidateQueries({ queryKey: ['listings', 'mine'] });
     }

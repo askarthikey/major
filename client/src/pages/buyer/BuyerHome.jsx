@@ -151,7 +151,7 @@ export default function BuyerHome() {
               listings={listings}
               role="buyer"
               onBusClick={(busId) => {
-                const listing = listings.find(l => l.bus_id === busId);
+                const listing = listings.find(l => Number(l.bus_id) === busId);
                 if (listing) handleSelectListing(listing);
               }}
             />

@@ -192,6 +192,7 @@ export default function SellerHome() {
               highlightBus={user?.bus_id}
               listings={allListings}
               role="seller"
+              myListingId={myListing?.listing_id}
               onBusClick={(busId) => {
                 if (busId === user?.bus_id) {
                   // Handled by the right panel being present
