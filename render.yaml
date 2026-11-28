@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: major-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /healthz
+    envVars:
+      - key: MONGODB_URI
+        sync: false
+      - key: DB_NAME
+        value: solar_p2p_trading
+      - key: JWT_SECRET_KEY
+        generateValue: true
+      - key: CORS_ORIGINS
+        sync: false
+      - key: API_RELOAD
+        value: "false"
+      - key: GNN_MODEL_PATH
+        value: server/ml/gnn/checkpoints/zoo/graphsage_best.pt

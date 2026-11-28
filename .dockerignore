@@ -1,0 +1,16 @@
+.git
+.venv
+**/.venv
+.env
+.env.*
+.pytest_cache
+**/__pycache__
+**/*.py[cod]
+client/
+evaluation/
+papers/
+server/data/raw/
+server/data/processed/
+server/data/synthetic_trades/
+server/data/15_minute_residential_data/
+server/data/iso/

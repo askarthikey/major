@@ -102,6 +102,32 @@ npm run dev
 - **Dashboard**: http://localhost:5173
 - **API Docs**: http://localhost:8000/docs
 
+## Deploy the backend to Render
+
+The root `render.yaml` configures a free Docker web service. Connect this
+repository to Render and create a Blueprint from it. During setup, provide:
+
+- `MONGODB_URI`: your MongoDB Atlas connection string.
+- `CORS_ORIGINS`: the exact deployed Vercel origin, for example
+  `https://your-project.vercel.app` (no trailing slash). Add any custom domain
+  as another comma-separated origin.
+
+Render generates `JWT_SECRET_KEY`; the Blueprint sets the database name,
+production reload mode, model checkpoint, Docker context, and `/healthz`
+liveness probe. The service uses Render's dynamic `PORT` and stores application
+records in MongoDB rather than the ephemeral container filesystem.
+
+In the Vercel project settings, set these **Production** environment variables
+and redeploy the frontend:
+
+- `VITE_API_URL=https://<render-service>.onrender.com/api`
+- `VITE_WS_URL=wss://<render-service>.onrender.com`
+
+After deployment, check `https://<render-service>.onrender.com/healthz` for
+process liveness and `/api/health` for MongoDB and model status. Free Render
+services can sleep when idle and have limited memory; first GNN/simulation
+requests may be slow or exceed the free instance's resources.
+
 ## Runtime behavior and current limitations
 
 - **Grid state and profiles:** `GET /api/grid/state` returns the latest completed

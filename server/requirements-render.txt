@@ -1,0 +1,15 @@
+fastapi
+uvicorn[standard]
+pydantic
+pydantic-settings
+python-dotenv
+motor
+pymongo
+numpy
+pandas
+pandapower
+numba
+torch-geometric
+bcrypt
+python-jose[cryptography]
+email-validator

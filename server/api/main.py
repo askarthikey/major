@@ -107,6 +107,12 @@ async def root():
     }
 
 
+@app.get("/healthz", tags=["Health"], include_in_schema=False)
+async def liveness_check():
+    """Lightweight process check for hosting-platform health probes."""
+    return {"status": "ok"}
+
+
 @app.get("/api/health", tags=["Health"])
 async def health_check():
     """Detailed health check endpoint."""
