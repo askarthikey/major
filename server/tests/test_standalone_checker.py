@@ -51,3 +51,31 @@ def test_missing_physics_fallback_fails_closed(monkeypatch):
     assert result["is_feasible"] is False
     assert result["check_method"] == "physics_fallback_unavailable"
     assert "power-flow dependencies unavailable" in result["reason"]
+
+
+def test_grid_state_with_trades_uses_post_trade_power_flow(monkeypatch):
+    checker = StandaloneGNNChecker.__new__(StandaloneGNNChecker)
+    monkeypatch.setattr(checker, "_build_physics_fallback_net", lambda: "network")
+    post_trade_result = object()
+    calls = []
+
+    def fake_solve(net, trades):
+        calls.append((net, trades))
+        return post_trade_result
+
+    expected_state = {
+        "converged": True,
+        "lines": [{"line_id": 0, "loading_percent": 62.5}],
+    }
+    monkeypatch.setattr("core.run_powerflow.solve_with_trades_applied", fake_solve)
+    monkeypatch.setattr(
+        "core.run_powerflow.get_grid_state_snapshot",
+        lambda net, result: expected_state if result is post_trade_result else None,
+    )
+    monkeypatch.setattr("market.simulation_loop.get_simulation", lambda: None)
+    trades = [{"seller_bus": 2, "buyer_bus": 7, "amount_kwh": 0.75}]
+
+    result = checker.get_grid_state_with_trades(trades)
+
+    assert calls == [("network", trades)]
+    assert result == expected_state

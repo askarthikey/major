@@ -19,7 +19,11 @@ import os
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from core.feeder_setup import create_ieee13_feeder, get_topology_for_visualization
-from core.run_powerflow import solve_power_flow, solve_with_trade_applied
+from core.run_powerflow import (
+    solve_power_flow,
+    solve_with_trade_applied,
+    solve_with_trades_applied,
+)
 from core.attach_profiles import (
     generate_synthetic_profiles,
     attach_profiles_to_network,
@@ -138,6 +142,25 @@ class TestTradeApplication:
         original_loads = net.load["p_mw"].copy()
         solve_with_trade_applied(net, seller_bus=2, buyer_bus=7, amount_kw=50)
         assert (net.load["p_mw"] == original_loads).all(), "Loads should be restored"
+
+    def test_active_trades_change_loading_and_restore_network(self):
+        net = create_ieee13_feeder()
+        original_loads = net.load["p_mw"].copy()
+        original_q = net.load["q_mvar"].copy()
+        baseline = solve_power_flow(net)
+
+        updated = solve_with_trades_applied(net, [
+            {"seller_bus": 2, "buyer_bus": 7, "amount_kwh": 0.25},
+            {"seller_bus": 6, "buyer_bus": 12, "amount_kwh": 0.5},
+        ])
+
+        assert updated.converged
+        assert any(
+            abs(baseline.line_loadings[line_id] - updated.line_loadings[line_id]) > 1e-6
+            for line_id in baseline.line_loadings
+        )
+        assert (net.load["p_mw"] == original_loads).all()
+        assert (net.load["q_mvar"] == original_q).all()
 
 
 class TestProfiles:

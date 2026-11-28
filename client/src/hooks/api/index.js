@@ -106,10 +106,13 @@ export const useRespondToBid = () => {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ bidId, action }) => api.respondToBid(bidId, action),
-    onSuccess: () => {
+    onSuccess: (result) => {
       queryClient.invalidateQueries({ queryKey: ['bids'] });
       queryClient.invalidateQueries({ queryKey: ['bids', 'mine'] });
       queryClient.invalidateQueries({ queryKey: ['listings'] });
+      if (result.status === 'executed' || result.status === 'partial_fill') {
+        queryClient.invalidateQueries({ queryKey: ['grid', 'state'] });
+      }
     }
   });
 };

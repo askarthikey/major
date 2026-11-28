@@ -366,6 +366,33 @@ async def respond_to_bid(
     }
     await append_trade(trade_data)
 
+    trade_grid_state = None
+    trade_grid_state_error = None
+    if final_status in ("executed", "partial_fill"):
+        try:
+            from market.active_trades import get_active_marketplace_trades
+
+            active_trades = await get_active_marketplace_trades()
+            trade_grid_state = checker.get_grid_state_with_trades(active_trades)
+            if not trade_grid_state.get("converged"):
+                trade_grid_state_error = trade_grid_state.get(
+                    "error",
+                    "Post-trade grid power flow did not converge.",
+                )
+                trade_grid_state = None
+                logger.error(
+                    "Trade %s executed, but post-trade grid snapshot did not converge",
+                    trade_id,
+                )
+        except Exception:
+            trade_grid_state_error = (
+                "The trade succeeded, but the grid visualization could not be refreshed."
+            )
+            logger.exception(
+                "Trade %s executed, but post-trade grid snapshot failed",
+                trade_id,
+            )
+
     logger.info(f"Bid {bid_id} accepted → trade {trade_id} ({final_status})")
 
     # Build response
@@ -391,6 +418,8 @@ async def respond_to_bid(
     elif final_status == "rejected":
         response["message"] = reason or "Trade blocked: would cause grid violations."
         response["feasibility"] = feasibility_result
+    if trade_grid_state_error:
+        response["grid_state_error"] = trade_grid_state_error
 
     await broadcast_message({
         "type": "bid_updated",
@@ -402,7 +431,7 @@ async def respond_to_bid(
             "status": bid_status_map.get(final_status, "accepted"),
         },
     })
-    await broadcast_message({
+    trade_update = {
         "type": "trade_updated",
         "data": {
             "trade_id": trade_id,
@@ -413,7 +442,12 @@ async def respond_to_bid(
             "amount_kwh": final_amount,
             "price_per_kwh": agreed_price,
         },
-    })
+    }
+    if trade_grid_state is not None:
+        trade_update["data"]["grid_state"] = trade_grid_state
+    if trade_grid_state_error:
+        trade_update["data"]["grid_state_error"] = trade_grid_state_error
+    await broadcast_message(trade_update)
     if final_status in ("executed", "partial_fill"):
         await broadcast_message({
             "type": "listing_updated",

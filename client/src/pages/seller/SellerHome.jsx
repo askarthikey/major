@@ -43,7 +43,7 @@ export default function SellerHome() {
   // Mutations
   const { mutateAsync: createListing, isPending: isCreating } = useCreateListing();
   const { mutateAsync: updateListing, isPending: isUpdating } = useUpdateListing();
-  const { mutate: respondToBid, isPending: isResponding } = useRespondToBid();
+  const { mutateAsync: respondToBid, isPending: isResponding } = useRespondToBid();
 
   // Local form state
   const [amount, setAmount] = useState('');
@@ -118,7 +118,11 @@ export default function SellerHome() {
       setTradeResult(result);
 
       if (result.status === 'executed' || result.status === 'partial_fill') {
-        setLocalSuccess(result.message);
+        setLocalSuccess(
+          result.grid_state_error
+            ? `${result.message} ${result.grid_state_error}`
+            : result.message,
+        );
       } else if (result.status === 'rejected') {
         setLocalError(result.message);
       }

@@ -7,8 +7,10 @@ to start even if scipy/pandapower has DLL issues on this system.
 
 from fastapi import APIRouter, HTTPException
 from typing import List
+from copy import deepcopy
 
 from api.schemas import GridStateResponse, TopologyResponse, HouseholdResponse
+from market.active_trades import get_active_marketplace_trades
 
 router = APIRouter(prefix="/grid", tags=["Grid"])
 
@@ -17,7 +19,11 @@ def _get_grid_modules():
     """Lazy import of pandapower-dependent modules."""
     try:
         from core.feeder_setup import create_ieee13_feeder, get_topology_for_visualization
-        from core.run_powerflow import solve_power_flow, get_grid_state_snapshot
+        from core.run_powerflow import (
+            solve_power_flow,
+            solve_with_trades_applied,
+            get_grid_state_snapshot,
+        )
         from core.attach_profiles import (
             attach_profiles_to_network,
             generate_synthetic_profiles,
@@ -29,6 +35,7 @@ def _get_grid_modules():
             "create_feeder": create_ieee13_feeder,
             "get_topology": get_topology_for_visualization,
             "solve_pf": solve_power_flow,
+            "solve_with_trades": solve_with_trades_applied,
             "get_snapshot": get_grid_state_snapshot,
             "attach_profiles": attach_profiles_to_network,
             "generate_profiles": generate_synthetic_profiles,
@@ -56,10 +63,11 @@ async def get_topology():
 async def get_grid_state():
     """Get a current grid snapshot and the household profile state behind it."""
     mods = _get_grid_modules()
+    active_trades = await get_active_marketplace_trades()
     sim = mods["get_simulation"]()
     if sim is not None:
         cached_state = getattr(sim, "last_grid_state", None)
-        if cached_state is not None:
+        if cached_state is not None and getattr(sim, "is_running", False):
             return {
                 **cached_state,
                 "household_states": sim.household_states,
@@ -69,10 +77,21 @@ async def get_grid_state():
                 "gate_stats": getattr(sim, "last_gate_stats", None),
                 "aggregate_stats": getattr(sim, "last_aggregate_stats", None),
             }
-        net = mods["create_feeder"]()
-        profiles = sim.profiles
-        profile_source = sim.data_source
-        timestep_idx = min(sim.current_timestep, max(0, profiles["timestamp"].nunique() - 1))
+        if cached_state is not None:
+            net = deepcopy(sim.net)
+            profiles = sim.profiles
+            profile_source = sim.data_source
+            household_states = sim.household_states
+            timestep_idx = sim.last_grid_timestep
+        else:
+            net = mods["create_feeder"]()
+            profiles = sim.profiles
+            profile_source = sim.data_source
+            timestep_idx = min(
+                sim.current_timestep,
+                max(0, profiles["timestamp"].nunique() - 1),
+            )
+            household_states = mods["attach_profiles"](net, profiles, timestep_idx)
     else:
         net = mods["create_feeder"]()
         profiles = mods["load_profiles"]()
@@ -82,9 +101,13 @@ async def get_grid_state():
         else:
             profile_source = "pecan_street_real"
         timestep_idx = 0
+        household_states = mods["attach_profiles"](net, profiles, timestep_idx)
 
-    household_states = mods["attach_profiles"](net, profiles, timestep_idx)
-    pf_result = mods["solve_pf"](net)
+    pf_result = (
+        mods["solve_with_trades"](net, active_trades)
+        if active_trades
+        else mods["solve_pf"](net)
+    )
     snapshot = mods["get_snapshot"](net, pf_result)
     if not pf_result.converged:
         snapshot["is_feasible"] = False

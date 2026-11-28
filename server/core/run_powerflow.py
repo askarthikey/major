@@ -239,31 +239,51 @@ def solve_with_trade_applied(
     original_loads = net.load["p_mw"].copy()
     original_q = net.load["q_mvar"].copy()
 
-    amount_mw = amount_kw / 1000.0
-
-    # Find loads at seller and buyer buses
-    for load_idx in net.load.index:
-        load_bus = net.load.at[load_idx, "bus"]
-
-        if load_bus == buyer_bus:
-            # Buyer's load decreases (receiving local power instead of grid power)
-            net.load.at[load_idx, "p_mw"] -= amount_mw
-            net.load.at[load_idx, "q_mvar"] -= amount_mw * 0.484
-
-        elif load_bus == seller_bus:
-            # Seller's net injection increases (exporting surplus to buyer)
-            # In pandapower, negative load = generation
-            net.load.at[load_idx, "p_mw"] -= amount_mw
-            net.load.at[load_idx, "q_mvar"] -= amount_mw * 0.484
-
-    # Step 3: Solve with trade applied
-    trade_result = solve_power_flow(net)
-
-    # Step 4: Restore original loads (don't permanently modify the network)
-    net.load["p_mw"] = original_loads
-    net.load["q_mvar"] = original_q
+    try:
+        _apply_trade_load_changes(net, seller_bus, buyer_bus, amount_kw)
+        trade_result = solve_power_flow(net)
+    finally:
+        net.load["p_mw"] = original_loads
+        net.load["q_mvar"] = original_q
 
     return baseline_result, trade_result
+
+
+def _apply_trade_load_changes(
+    net: pp.pandapowerNet,
+    seller_bus: int,
+    buyer_bus: int,
+    amount_kw: float,
+) -> None:
+    """Apply one accepted trade's load adjustment to its endpoint buses."""
+    amount_mw = amount_kw / 1000.0
+    for load_idx in net.load.index:
+        load_bus = net.load.at[load_idx, "bus"]
+        if load_bus in (seller_bus, buyer_bus):
+            net.load.at[load_idx, "p_mw"] -= amount_mw
+            net.load.at[load_idx, "q_mvar"] -= amount_mw * 0.484
+
+
+def solve_with_trades_applied(
+    net: pp.pandapowerNet,
+    trades: List[Dict[str, float]],
+) -> PowerFlowResult:
+    """Solve power flow with all currently active accepted trades applied."""
+    original_loads = net.load["p_mw"].copy()
+    original_q = net.load["q_mvar"].copy()
+
+    try:
+        for trade in trades:
+            _apply_trade_load_changes(
+                net,
+                seller_bus=int(trade["seller_bus"]),
+                buyer_bus=int(trade["buyer_bus"]),
+                amount_kw=float(trade["amount_kwh"]) * 4,
+            )
+        return solve_power_flow(net)
+    finally:
+        net.load["p_mw"] = original_loads
+        net.load["q_mvar"] = original_q
 
 
 def get_grid_state_snapshot(

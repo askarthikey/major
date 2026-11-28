@@ -208,7 +208,7 @@ export default function GridGraph({
       .attr('font-family', 'var(--font-mono)')
       .text(d => {
         const loading = lineLoadings[d.id];
-        return loading ? `${loading.toFixed(0)}%` : '';
+        return Number.isFinite(loading) ? `${loading.toFixed(2)}%` : '';
       });
 
     // Draw nodes

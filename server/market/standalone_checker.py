@@ -300,6 +300,32 @@ class StandaloneGNNChecker:
         attach_profiles_to_network(net, profiles, 0)
         return net
 
+    def get_grid_state_with_trades(
+        self,
+        trades: List[Dict[str, float]],
+    ) -> Dict:
+        """Return the physical grid snapshot with active accepted trades applied."""
+        from core.run_powerflow import get_grid_state_snapshot, solve_with_trades_applied
+        from market.simulation_loop import get_simulation
+
+        net = self._build_physics_fallback_net()
+        trade_result = solve_with_trades_applied(net, trades)
+        grid_state = get_grid_state_snapshot(net, trade_result)
+
+        simulation = get_simulation()
+        if simulation is not None and grid_state.get("converged"):
+            grid_state.update({
+                "household_states": simulation.household_states,
+                "profile_source": simulation.data_source,
+                "simulation_timestep": simulation.last_grid_timestep,
+                "step_time_ms": simulation.last_step_time_ms,
+                "gate_stats": simulation.last_gate_stats,
+                "aggregate_stats": simulation.last_aggregate_stats,
+            })
+            simulation.last_grid_state = grid_state
+
+        return grid_state
+
     @staticmethod
     def _check_with_powerflow(net, seller_bus: int, buyer_bus: int, amount_kwh: float) -> Dict:
         """Check a candidate trade against baseline and post-trade power flows."""

@@ -29,11 +29,16 @@ from core.attach_profiles import (
     attach_profiles_to_network,
     DEFAULT_HOUSEHOLD_BUS_MAP,
 )
-from core.run_powerflow import solve_power_flow, get_grid_state_snapshot
+from core.run_powerflow import (
+    solve_power_flow,
+    solve_with_trades_applied,
+    get_grid_state_snapshot,
+)
 from market.auction_engine import (
     DoubleAuctionEngine,
     generate_orders_from_household_states,
 )
+from market.active_trades import get_active_marketplace_trades
 from market.feasibility_gate import FeasibilityGate
 from ml.gnn.inference import GNNInferenceEngine
 from ledger.models import TradeRecord, SimulationState, TradeStatus
@@ -153,7 +158,12 @@ class SimulationLoop:
         )
 
         # --- 2. Run baseline power flow ---
-        baseline_pf = solve_power_flow(self.net)
+        active_trades = await get_active_marketplace_trades()
+        baseline_pf = (
+            solve_with_trades_applied(self.net, active_trades)
+            if active_trades
+            else solve_power_flow(self.net)
+        )
         if not baseline_pf.converged:
             logger.warning(f"Timestep {timestep_idx}: baseline power flow did not converge")
             self.last_grid_state = {

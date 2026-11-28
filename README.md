@@ -112,6 +112,11 @@ npm run dev
   `pyarrow` dependency to read the processed real dataset. The response includes
   each modeled household's load, solar generation, surplus, profile source, and
   timestep.
+- **Accepted marketplace trades:** Executed and partial-fill trades are reapplied
+  to grid power-flow snapshots for their recorded contract duration. The active
+  set is reconstructed from the persistent trade ledger, so accepted-trade line
+  loadings survive page reloads and subsequent simulation steps; expired trades
+  are no longer applied.
 - **Surplus shown in dashboards:** Buyer surplus is the sum across modeled
   households; seller surplus is the profile aggregate at the seller's bus.
   Accounts are mapped to buses, not individual modeled households. These are
@@ -128,7 +133,8 @@ npm run dev
 - **Live updates:** The frontend uses one WebSocket connection to `/ws/live`.
   `VITE_WS_URL` may be a WebSocket origin or end in `/ws` or `/ws/live`; the
   client normalizes it to the backend route. Simulation messages update the
-  grid and simulation-status caches. Listing, bid, and trade events invalidate
+  grid and simulation-status caches. Accepted-trade events also update the grid
+  cache with post-trade line loadings. Listing, bid, and trade events invalidate
   their React Query caches so buyer, seller, and admin views reload current
   records.
 - **Ledger verification:** Verification is an on-demand user action backed by

@@ -54,6 +54,21 @@ function syncQueryCache(queryClient, message) {
     void queryClient.invalidateQueries({ queryKey: ['bids'] });
     void queryClient.invalidateQueries({ queryKey: ['listings'] });
   } else if (message?.type === 'trade_updated') {
+    if (data.grid_state?.converged) {
+      queryClient.setQueryData(['grid', 'state'], (previous) => ({
+        ...previous,
+        ...data.grid_state,
+        household_states: data.grid_state.household_states ?? previous?.household_states ?? {},
+        profile_source: data.grid_state.profile_source ?? previous?.profile_source,
+        simulation_timestep: data.grid_state.simulation_timestep ?? previous?.simulation_timestep,
+        step_time_ms: data.grid_state.step_time_ms ?? previous?.step_time_ms,
+        gate_stats: data.grid_state.gate_stats ?? previous?.gate_stats,
+        aggregate_stats: data.grid_state.aggregate_stats ?? previous?.aggregate_stats,
+      }));
+    }
+    if (data.grid_state_error) {
+      console.error('Grid state could not be updated after trade:', data.grid_state_error);
+    }
     void queryClient.invalidateQueries({ queryKey: ['trades'] });
     void queryClient.invalidateQueries({ queryKey: ['admin', 'stats'] });
     void queryClient.invalidateQueries({ queryKey: ['bids'] });
