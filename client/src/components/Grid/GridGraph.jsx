@@ -70,20 +70,15 @@ export default function GridGraph({
 
       const summary = listingSummaryByBus.get(busId) || {
         count: 0,
-        totalPowerKw: 0,
+        totalEnergyKwh: 0,
         lowestPrice: Infinity,
         includesMyListing: false,
       };
-      const explicitPowerKw = Number(listing.power_kw);
       const energyKwh = Number(listing.amount_kwh_available);
-      const durationHours = Number(listing.duration_hours) || 1;
-      const powerKw = Number.isFinite(explicitPowerKw) && explicitPowerKw > 0
-        ? explicitPowerKw
-        : energyKwh / durationHours;
       const price = Number(listing.asking_price_per_kwh);
 
       summary.count += 1;
-      summary.totalPowerKw += Number.isFinite(powerKw) ? powerKw : 0;
+      summary.totalEnergyKwh += Number.isFinite(energyKwh) ? energyKwh : 0;
       if (Number.isFinite(price)) summary.lowestPrice = Math.min(summary.lowestPrice, price);
       if (listing.listing_id === currentMyListingId) summary.includesMyListing = true;
       listingSummaryByBus.set(busId, summary);
@@ -327,7 +322,7 @@ export default function GridGraph({
         .attr('tabindex', onBusClickRef.current ? 0 : null)
         .attr(
           'aria-label',
-          `Bus ${node.id}: ${summary.count} active offers, ${summary.totalPowerKw.toFixed(1)} kilowatts listed, lowest price ${priceLabel}`,
+          `Bus ${node.id}: ${summary.count} active offers, ${summary.totalEnergyKwh.toFixed(1)} kilowatt-hours listed, lowest price ${priceLabel}`,
         )
         .style('cursor', onBusClickRef.current ? 'pointer' : 'default')
         .on('click', () => {
@@ -342,7 +337,7 @@ export default function GridGraph({
 
       badge.append('title')
         .text(
-          `Bus ${node.id}: ${summary.count} active offers · ${summary.totalPowerKw.toFixed(2)} kW listed · lowest ask ${priceLabel}`,
+          `Bus ${node.id}: ${summary.count} active offers · ${summary.totalEnergyKwh.toFixed(2)} kWh listed · lowest ask ${priceLabel}`,
         );
       badge.append('rect')
         .attr('width', badgeWidth)
@@ -364,7 +359,7 @@ export default function GridGraph({
         .attr('fill', 'var(--text-primary)')
         .attr('font-size', '8px')
         .attr('font-family', 'var(--font-mono)')
-        .text(`${summary.totalPowerKw.toFixed(1)} kW · ${priceLabel}`);
+        .text(`${summary.totalEnergyKwh.toFixed(1)} kWh · ${priceLabel}`);
     });
 
     // Legend

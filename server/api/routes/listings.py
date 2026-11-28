@@ -10,11 +10,15 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, HTTPException, status, Depends
 from pydantic import BaseModel, Field
-from typing import Optional, List
+from typing import Optional
 
 from ledger.database import mongodb
-from api.auth import get_current_user, require_role
-from market.energy_contract import EnergyContract, contract_from_kwh
+from api.auth import require_role
+from market.energy_contract import (
+    DEFAULT_CONTRACT_DURATION_HOURS,
+    EnergyContract,
+    contract_from_kwh,
+)
 from api.routes.websocket import broadcast_message
 
 logger = logging.getLogger(__name__)
@@ -25,18 +29,30 @@ router = APIRouter(prefix="/listings", tags=["Listings"])
 # --- Schemas ---
 
 class CreateListingRequest(BaseModel):
-    amount_kwh_available: Optional[float] = Field(default=None, gt=0, le=1000)
-    power_kw: Optional[float] = Field(default=None, gt=0, le=1000)
-    duration_hours: Optional[float] = Field(default=None, gt=0, le=24)
+    amount_kwh_available: float = Field(gt=0, le=1000)
     asking_price_per_kwh: float = Field(gt=0, le=100)
 
 
 class UpdateListingRequest(BaseModel):
     amount_kwh_available: Optional[float] = Field(default=None, gt=0, le=1000)
-    power_kw: Optional[float] = Field(default=None, gt=0, le=1000)
-    duration_hours: Optional[float] = Field(default=None, gt=0, le=24)
     asking_price_per_kwh: Optional[float] = Field(default=None, gt=0, le=100)
     status: Optional[str] = Field(default=None, pattern="^(open|closed)$")
+
+
+def _normalize_listing_contract(listing: dict) -> dict:
+    """Expose legacy listings as one-hour energy contracts."""
+    amount_kwh = listing.get("amount_kwh_available")
+    if amount_kwh is None:
+        amount_kwh = listing.get("power_kw", 0) * listing.get("duration_hours", 1)
+    contract = contract_from_kwh(float(amount_kwh), DEFAULT_CONTRACT_DURATION_HOURS)
+    listing.update({
+        "amount_kwh_available": contract.energy_kwh,
+        "power_kw": contract.power_kw,
+        "duration_hours": contract.duration_hours,
+        "units_available": contract.units,
+        "unit_size_wh": 10,
+    })
+    return listing
 
 
 async def _listing_feasibility_preview(contract: EnergyContract, seller_bus: int) -> dict:
@@ -106,6 +122,7 @@ async def get_listings(
 
     # Enrich with seller name
     for listing in listings:
+        _normalize_listing_contract(listing)
         seller = await mongodb.db["users"].find_one(
             {"_id": listing["seller_user_id"]},
             {"name": 1}
@@ -133,14 +150,10 @@ async def create_listing(
             detail="You already have an open listing. Update or close it before creating a new one.",
         )
 
-    if request.power_kw is not None or request.duration_hours is not None:
-        if request.power_kw is None or request.duration_hours is None:
-            raise HTTPException(status_code=422, detail="Power and duration must be provided together")
-        contract = EnergyContract(request.power_kw, request.duration_hours)
-    elif request.amount_kwh_available is not None:
-        contract = contract_from_kwh(request.amount_kwh_available)
-    else:
-        raise HTTPException(status_code=422, detail="Provide power and duration")
+    contract = contract_from_kwh(
+        request.amount_kwh_available,
+        DEFAULT_CONTRACT_DURATION_HOURS,
+    )
 
     preview = await _listing_feasibility_preview(contract, user["bus_id"])
 
@@ -188,41 +201,27 @@ async def update_listing(
         raise HTTPException(status_code=403, detail="You can only update your own listings")
 
     update_fields = {"updated_at": datetime.now(timezone.utc)}
-    if request.power_kw is not None or request.duration_hours is not None:
-        power_kw = request.power_kw if request.power_kw is not None else listing.get("power_kw")
-        duration_hours = request.duration_hours if request.duration_hours is not None else listing.get("duration_hours")
-        if power_kw is None or duration_hours is None:
-            raise HTTPException(status_code=422, detail="Power and duration must be provided together")
-        contract = EnergyContract(power_kw, duration_hours)
-        update_fields.update({
-            "amount_kwh_available": contract.energy_kwh,
-            "power_kw": contract.power_kw,
-            "duration_hours": contract.duration_hours,
-            "units_available": contract.units,
-            "unit_size_wh": 10,
-        })
-    elif request.amount_kwh_available is not None:
-        duration_hours = listing.get("duration_hours", 1.0)
-        contract = contract_from_kwh(request.amount_kwh_available, duration_hours)
-        update_fields.update({
-            "amount_kwh_available": contract.energy_kwh,
-            "power_kw": contract.power_kw,
-            "duration_hours": contract.duration_hours,
-            "units_available": contract.units,
-            "unit_size_wh": 10,
-        })
+    amount_kwh = (
+        request.amount_kwh_available
+        if request.amount_kwh_available is not None
+        else listing["amount_kwh_available"]
+    )
+    contract = contract_from_kwh(amount_kwh, DEFAULT_CONTRACT_DURATION_HOURS)
+    update_fields.update({
+        "amount_kwh_available": contract.energy_kwh,
+        "power_kw": contract.power_kw,
+        "duration_hours": contract.duration_hours,
+        "units_available": contract.units,
+        "unit_size_wh": 10,
+    })
     if request.asking_price_per_kwh is not None:
         update_fields["asking_price_per_kwh"] = request.asking_price_per_kwh
     if request.status is not None:
         update_fields["status"] = request.status
 
-    if any(value is not None for value in (request.power_kw, request.duration_hours, request.amount_kwh_available)):
-        updated_contract = EnergyContract(
-            update_fields.get("power_kw", listing.get("power_kw", listing["amount_kwh_available"])),
-            update_fields.get("duration_hours", listing.get("duration_hours", 1.0)),
-        )
+    if request.amount_kwh_available is not None:
         update_fields["feasibility_preview"] = await _listing_feasibility_preview(
-            updated_contract,
+            contract,
             user["bus_id"],
         )
 
@@ -234,6 +233,7 @@ async def update_listing(
     updated = await mongodb.db["listings"].find_one(
         {"listing_id": listing_id}, {"_id": 0}
     )
+    _normalize_listing_contract(updated)
 
     await broadcast_message({
         "type": "listing_updated",
@@ -255,4 +255,5 @@ async def get_my_listings(user: dict = Depends(require_role("seller"))):
         {"_id": 0},
     ).sort("created_at", -1)
 
-    return await cursor.to_list(length=50)
+    listings = await cursor.to_list(length=50)
+    return [_normalize_listing_contract(listing) for listing in listings]

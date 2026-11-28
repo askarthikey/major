@@ -15,12 +15,14 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, HTTPException, status, Depends
 from pydantic import BaseModel, Field
-from typing import Optional
 
 from ledger.database import mongodb
 from ledger.hash_chain import append_trade
 from api.auth import get_current_user, require_role
-from market.energy_contract import EnergyContract, contract_from_kwh
+from market.energy_contract import (
+    DEFAULT_CONTRACT_DURATION_HOURS,
+    contract_from_kwh,
+)
 from api.routes.websocket import broadcast_message
 
 logger = logging.getLogger(__name__)
@@ -32,9 +34,7 @@ router = APIRouter(prefix="/bids", tags=["Bids"])
 
 class PlaceBidRequest(BaseModel):
     listing_id: str
-    requested_amount_kwh: Optional[float] = Field(default=None, gt=0, le=1000)
-    requested_power_kw: Optional[float] = Field(default=None, gt=0, le=1000)
-    duration_hours: Optional[float] = Field(default=None, gt=0, le=24)
+    requested_amount_kwh: float = Field(gt=0, le=1000)
     offered_price_per_kwh: float = Field(gt=0, le=100)
 
 
@@ -44,8 +44,7 @@ class RespondBidRequest(BaseModel):
 
 class FeasibilityPreviewRequest(BaseModel):
     listing_id: str
-    power_kw: float = Field(gt=0, le=1000)
-    duration_hours: float = Field(gt=0, le=24)
+    amount_kwh: float = Field(gt=0, le=1000)
 
 
 # --- Routes ---
@@ -64,14 +63,10 @@ async def place_bid(
     if listing["status"] != "open":
         raise HTTPException(status_code=400, detail="This listing is no longer open")
 
-    if request.requested_power_kw is not None or request.duration_hours is not None:
-        if request.requested_power_kw is None or request.duration_hours is None:
-            raise HTTPException(status_code=422, detail="Power and duration must be provided together")
-        contract = EnergyContract(request.requested_power_kw, request.duration_hours)
-    elif request.requested_amount_kwh is not None:
-        contract = contract_from_kwh(request.requested_amount_kwh, listing.get("duration_hours", 1.0))
-    else:
-        raise HTTPException(status_code=422, detail="Provide requested power and duration")
+    contract = contract_from_kwh(
+        request.requested_amount_kwh,
+        DEFAULT_CONTRACT_DURATION_HOURS,
+    )
 
     # Validate amount
     if contract.energy_kwh > listing["amount_kwh_available"]:
@@ -139,7 +134,10 @@ async def preview_bid(
     if not listing or listing["status"] not in ("open", "partially_filled"):
         raise HTTPException(status_code=404, detail="Open listing not found")
 
-    contract = EnergyContract(request.power_kw, request.duration_hours)
+    contract = contract_from_kwh(
+        request.amount_kwh,
+        DEFAULT_CONTRACT_DURATION_HOURS,
+    )
     if contract.energy_kwh > listing["amount_kwh_available"]:
         raise HTTPException(status_code=400, detail="Requested energy exceeds listing availability")
 
@@ -253,7 +251,7 @@ async def respond_to_bid(
     agreed_price = bid["offered_price_per_kwh"]
     requested_contract = contract_from_kwh(
         agreed_amount,
-        bid.get("duration_hours", listing.get("duration_hours", 1.0)),
+        DEFAULT_CONTRACT_DURATION_HOURS,
     )
 
     # Run GNN feasibility check

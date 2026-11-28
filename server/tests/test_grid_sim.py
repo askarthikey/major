@@ -162,6 +162,34 @@ class TestTradeApplication:
         assert (net.load["p_mw"] == original_loads).all()
         assert (net.load["q_mvar"] == original_q).all()
 
+    def test_active_trade_energy_is_converted_using_contract_duration(self, monkeypatch):
+        net = create_ieee13_feeder()
+        applied = []
+        monkeypatch.setattr(
+            "core.run_powerflow._apply_trade_load_changes",
+            lambda _net, seller_bus, buyer_bus, amount_kw: applied.append(
+                (seller_bus, buyer_bus, amount_kw)
+            ),
+        )
+        monkeypatch.setattr("core.run_powerflow.solve_power_flow", lambda _net: object())
+
+        solve_with_trades_applied(net, [
+            {
+                "seller_bus": 2,
+                "buyer_bus": 7,
+                "amount_kwh": 0.75,
+                "duration_hours": 1.0,
+            },
+            {
+                "seller_bus": 5,
+                "buyer_bus": 9,
+                "amount_kwh": 1.0,
+                "duration_hours": 0.5,
+            },
+        ])
+
+        assert applied == [(2, 7, 0.75), (5, 9, 2.0)]
+
 
 class TestProfiles:
     """Tests for household profile generation and attachment."""

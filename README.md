@@ -112,16 +112,17 @@ npm run dev
   `pyarrow` dependency to read the processed real dataset. The response includes
   each modeled household's load, solar generation, surplus, profile source, and
   timestep.
-- **Accepted marketplace trades:** Executed and partial-fill trades are reapplied
-  to grid power-flow snapshots for their recorded contract duration. The active
+- **Marketplace contracts:** Sellers list energy in kWh and buyers bid in kWh;
+  marketplace delivery duration is fixed at one hour. Executed and partial-fill
+  trades are reapplied to grid power-flow snapshots for that hour. The active
   set is reconstructed from the persistent trade ledger, so accepted-trade line
   loadings survive page reloads and subsequent simulation steps; expired trades
-  are no longer applied.
+  are no longer applied. Older ledger entries retain their recorded durations.
 - **Surplus shown in dashboards:** Buyer surplus is the sum across modeled
   households; seller surplus is the profile aggregate at the seller's bus.
   Accounts are mapped to buses, not individual modeled households. These are
   profile snapshots—not live meter readings, forecasts, reserved supply, or
-  guarantees for the full listing duration. The saved forecasting model is not
+  guarantees for a one-hour delivery. The saved forecasting model is not
   currently connected to a live forecast endpoint.
 - **Feasibility checks:** The simulation uses its configured GNN inference
   engine. Marketplace checks use the standalone GNN when its checkpoint loads;

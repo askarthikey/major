@@ -49,12 +49,11 @@ export const getAllTrades = (params = {}) => {
 export const getListings = (statusFilter = 'open') =>
   fetchJSON(`/listings?status_filter=${statusFilter}`);
 export const getMyListings = () => authFetch('/listings/mine');
-export const createListing = (powerKw, durationHours, pricePerKwh) =>
+export const createListing = (amountKwh, pricePerKwh) =>
   authFetch('/listings', {
     method: 'POST',
     body: JSON.stringify({
-      power_kw: powerKw,
-      duration_hours: durationHours,
+      amount_kwh_available: amountKwh,
       asking_price_per_kwh: pricePerKwh,
     }),
   });
@@ -65,20 +64,19 @@ export const updateListing = (listingId, updates) =>
   });
 
 // Bid endpoints
-export const placeBid = (listingId, powerKw, durationHours, pricePerKwh) =>
+export const placeBid = (listingId, amountKwh, pricePerKwh) =>
   authFetch('/bids', {
     method: 'POST',
     body: JSON.stringify({
       listing_id: listingId,
-      requested_power_kw: powerKw,
-      duration_hours: durationHours,
+      requested_amount_kwh: amountKwh,
       offered_price_per_kwh: pricePerKwh,
     }),
   });
-export const previewBid = (listingId, powerKw, durationHours) =>
+export const previewBid = (listingId, amountKwh) =>
   authFetch('/bids/preview', {
     method: 'POST',
-    body: JSON.stringify({ listing_id: listingId, power_kw: powerKw, duration_hours: durationHours }),
+    body: JSON.stringify({ listing_id: listingId, amount_kwh: amountKwh }),
   });
 export const respondToBid = (bidId, action) =>
   authFetch(`/bids/${bidId}/respond`, {

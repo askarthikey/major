@@ -31,7 +31,7 @@ export const useMyListings = () => useQuery({
 export const useCreateListing = () => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ powerKw, durationHours, pricePerKwh }) => api.createListing(powerKw, durationHours, pricePerKwh),
+    mutationFn: ({ amountKwh, pricePerKwh }) => api.createListing(amountKwh, pricePerKwh),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['listings'] });
       queryClient.invalidateQueries({ queryKey: ['listings', 'mine'] });
@@ -90,7 +90,7 @@ export const useBidsForListing = (listingId) => useQuery({
 export const usePlaceBid = () => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ listingId, powerKw, durationHours, pricePerKwh }) => api.placeBid(listingId, powerKw, durationHours, pricePerKwh),
+    mutationFn: ({ listingId, amountKwh, pricePerKwh }) => api.placeBid(listingId, amountKwh, pricePerKwh),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['bids'] });
       queryClient.invalidateQueries({ queryKey: ['bids', 'mine'] });
@@ -99,7 +99,7 @@ export const usePlaceBid = () => {
 };
 
 export const usePreviewBid = () => useMutation({
-  mutationFn: ({ listingId, powerKw, durationHours }) => api.previewBid(listingId, powerKw, durationHours),
+  mutationFn: ({ listingId, amountKwh }) => api.previewBid(listingId, amountKwh),
 });
 
 export const useRespondToBid = () => {

@@ -26,7 +26,6 @@ def test_active_trade_query_keeps_unexpired_marketplace_contracts(monkeypatch):
     records = [
         {
             "timestamp": now - timedelta(minutes=30),
-            "duration_hours": 1,
             "amount_kwh": 0.75,
             "seller_bus": 2,
             "buyer_bus": 7,
@@ -50,7 +49,12 @@ def test_active_trade_query_keeps_unexpired_marketplace_contracts(monkeypatch):
 
     result = asyncio.run(active_trades.get_active_marketplace_trades(now))
 
-    assert result == [{"seller_bus": 2, "buyer_bus": 7, "amount_kwh": 0.75}]
+    assert result == [{
+        "seller_bus": 2,
+        "buyer_bus": 7,
+        "amount_kwh": 0.75,
+        "duration_hours": 1.0,
+    }]
 
 
 def test_active_trade_query_returns_empty_when_database_is_not_connected(monkeypatch):

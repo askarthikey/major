@@ -46,8 +46,7 @@ export default function SellerHome() {
   const { mutateAsync: respondToBid, isPending: isResponding } = useRespondToBid();
 
   // Local form state
-  const [amount, setAmount] = useState('');
-  const [duration, setDuration] = useState('1');
+  const [amountKwh, setAmountKwh] = useState('');
   const [price, setPrice] = useState('');
   const [localError, setLocalError] = useState('');
   const [localSuccess, setLocalSuccess] = useState('');
@@ -56,9 +55,8 @@ export default function SellerHome() {
   // Init form values when listing is loaded
   useEffect(() => {
     if (myListing) {
-      setAmount((myListing.power_kw || myListing.amount_kwh_available).toString());
+      setAmountKwh(myListing.amount_kwh_available.toString());
       setPrice(myListing.asking_price_per_kwh.toString());
-      setDuration((myListing.duration_hours || 1).toString());
     }
   }, [myListing]);
 
@@ -72,22 +70,20 @@ export default function SellerHome() {
         const result = await updateListing({
           listingId: myListing.listing_id,
           updates: {
-            power_kw: parseFloat(amount),
-            duration_hours: parseFloat(duration),
+            amount_kwh_available: parseFloat(amountKwh),
             asking_price_per_kwh: parseFloat(price)
           }
         });
         setLocalSuccess(result.feasibility_preview?.feasible
-          ? `Listing updated. Grid preview: ${result.feasibility_preview.feasible.power_kw.toFixed(2)} kW for ${result.feasibility_preview.feasible.duration_hours.toFixed(2)} h.`
+          ? `Listing updated. Grid preview: ${result.feasibility_preview.feasible.amount_kwh.toFixed(2)} kWh for 1 hour.`
           : 'Listing updated. A buyer route will be checked when a bid arrives.');
       } else {
         const result = await createListing({
-          powerKw: parseFloat(amount),
-          durationHours: parseFloat(duration),
+          amountKwh: parseFloat(amountKwh),
           pricePerKwh: parseFloat(price)
         });
         setLocalSuccess(result.feasibility_preview?.feasible
-          ? `Listing created. Safe preview: ${result.feasibility_preview.feasible.power_kw.toFixed(2)} kW for ${result.feasibility_preview.feasible.duration_hours.toFixed(2)} h.`
+          ? `Listing created. Safe preview: ${result.feasibility_preview.feasible.amount_kwh.toFixed(2)} kWh for 1 hour.`
           : 'Listing created! Buyer-specific feasibility will be checked before acceptance.');
       }
     } catch (err) {
@@ -148,7 +144,7 @@ export default function SellerHome() {
         description="Publish your surplus, respond to demand, and let the grid-aware market handle the rest."
       />
       <div className="stats-row">
-        <StatCard label="Open listing" value={myListing ? `${(myListing.power_kw || myListing.amount_kwh_available)?.toFixed(1)} kW` : 'None'} detail={myListing ? `${Math.round(myListing.units_available || myListing.amount_kwh_available * 100)} units · visible to buyers` : 'Create one below'} />
+        <StatCard label="Open listing" value={myListing ? `${myListing.amount_kwh_available.toFixed(1)} kWh` : 'None'} detail={myListing ? `${Math.round(myListing.units_available || myListing.amount_kwh_available * 100)} units · 1-hour delivery` : 'Create one below'} />
         <StatCard
           label="Modeled surplus at bus"
           value={gridState ? `${availableSurplusKw.toFixed(1)} kW` : '—'}
@@ -211,33 +207,23 @@ export default function SellerHome() {
           <Card title={`Your Listing ${myListing ? `(${myListing.status})` : ''}`}>
             <form onSubmit={handleListingSubmit} className="flex flex-col gap-md">
               <Input
-                label="Power Available (kW)"
+                label="Energy Available (kWh)"
                 type="number"
-                value={amount}
-                onChange={e => setAmount(e.target.value)}
+                value={amountKwh}
+                onChange={e => setAmountKwh(e.target.value)}
                 step="0.1"
                 min="0.1"
                 max="1000"
                 required
                 placeholder="e.g. 5.0"
               />
+              <p className="text-xs text-muted">Delivery duration is fixed at 1 hour.</p>
               <p className="text-xs text-muted">
                 Surplus at this bus in the displayed profile snapshot: {gridState ? `${availableSurplusKw.toFixed(2)} kW` : 'unavailable'}.
                 This is not an individual-household forecast or reserved delivery.
               </p>
-              <Input
-                label="Delivery Duration (hours)"
-                type="number"
-                value={duration}
-                onChange={e => setDuration(e.target.value)}
-                step="0.25"
-                min="0.25"
-                max="24"
-                required
-                placeholder="e.g. 2"
-              />
               <div className="text-xs text-muted">
-                {((parseFloat(amount) || 0) * (parseFloat(duration) || 0)).toFixed(2)} kWh · {Math.round((parseFloat(amount) || 0) * (parseFloat(duration) || 0) * 100)} units (10 Wh each)
+                {(parseFloat(amountKwh) || 0).toFixed(2)} kWh · {Math.round((parseFloat(amountKwh) || 0) * 100)} units (10 Wh each)
               </div>
               <Input
                 label="Price (₹/kWh)"
@@ -289,7 +275,7 @@ export default function SellerHome() {
                     <div className="bid-info">
                       <span className="text-sm font-medium">{bid.buyer_name || `Buyer (Bus ${bid.bus_id})`}</span>
                       <span className="text-mono text-xs">
-                        {(bid.requested_power_kw || bid.requested_amount_kwh).toFixed(2)} kW × {(bid.duration_hours || 1).toFixed(2)} h · {Math.round(bid.requested_units || bid.requested_amount_kwh * 100)} units @ ₹{bid.offered_price_per_kwh.toFixed(2)}/kWh
+                        {bid.requested_amount_kwh.toFixed(2)} kWh · 1-hour delivery · {Math.round(bid.requested_units || bid.requested_amount_kwh * 100)} units @ ₹{bid.offered_price_per_kwh.toFixed(2)}/kWh
                       </span>
                       <Badge variant={bid.status === 'pending' ? 'pending' : bid.status === 'accepted' ? 'executed' : 'rejected'}>
                         {bid.status}

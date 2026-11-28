@@ -34,7 +34,7 @@ def test_model_unavailable_uses_physics_power_flow(monkeypatch):
 
     assert result["is_feasible"] is True
     assert result["check_method"] == "pandapower"
-    assert calls == [("network", 2, 7, 3.0)]
+    assert calls == [("network", 2, 7, 0.75)]
 
 
 def test_missing_physics_fallback_fails_closed(monkeypatch):

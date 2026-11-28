@@ -17,12 +17,11 @@ export default function BuyerHome() {
   const { data: gridState, isLoading: gridLoading, error: gridError } = useGridState();
   const { data: listings = [], isLoading: listingsLoading } = useListings();
   const { data: myBids = [], isLoading: bidsLoading } = useMyBids();
-  const { mutate: placeBid, isPending: bidLoading } = usePlaceBid();
+  const { mutateAsync: placeBid, isPending: bidLoading } = usePlaceBid();
   const { mutateAsync: previewBid, isPending: previewLoading } = usePreviewBid();
 
   const [selectedListing, setSelectedListing] = useState(null);
-  const [bidPower, setBidPower] = useState('');
-  const [bidDuration, setBidDuration] = useState('');
+  const [bidAmountKwh, setBidAmountKwh] = useState('');
   const [bidPrice, setBidPrice] = useState('');
   const [preview, setPreview] = useState(null);
   const [localError, setLocalError] = useState('');
@@ -43,8 +42,7 @@ export default function BuyerHome() {
 
   const handleSelectListing = (listing) => {
     setSelectedListing(listing);
-    setBidPower((listing.power_kw || listing.amount_kwh_available).toString());
-    setBidDuration((listing.duration_hours || 1).toString());
+    setBidAmountKwh(listing.amount_kwh_available.toString());
     setBidPrice(listing.asking_price_per_kwh.toString());
     setLocalError('');
     setLocalSuccess('');
@@ -57,8 +55,7 @@ export default function BuyerHome() {
     try {
       setPreview(await previewBid({
         listingId: selectedListing.listing_id,
-        powerKw: parseFloat(bidPower),
-        durationHours: parseFloat(bidDuration),
+        amountKwh: parseFloat(bidAmountKwh),
       }));
     } catch (err) {
       setLocalError(err.message);
@@ -74,8 +71,7 @@ export default function BuyerHome() {
     try {
       await placeBid({
         listingId: selectedListing.listing_id,
-        powerKw: parseFloat(bidPower),
-        durationHours: parseFloat(bidDuration),
+        amountKwh: parseFloat(bidAmountKwh),
         pricePerKwh: parseFloat(bidPrice)
       });
       setLocalSuccess('Bid placed! You will be notified when the seller responds.');
@@ -174,8 +170,8 @@ export default function BuyerHome() {
                     </div>
                     <div className="listing-card-body">
                       <div className="listing-stat">
-                        <span className="listing-stat-value text-mono">{(listing.power_kw || listing.amount_kwh_available).toFixed(1)}</span>
-                        <span className="listing-stat-label">kW available</span>
+                        <span className="listing-stat-value text-mono">{listing.amount_kwh_available.toFixed(1)}</span>
+                        <span className="listing-stat-label">kWh available · 1 h</span>
                       </div>
                       <div className="listing-stat">
                         <span className="listing-stat-value text-mono">{Math.round(listing.units_available || listing.amount_kwh_available * 100)}</span>
@@ -208,27 +204,17 @@ export default function BuyerHome() {
 
               <form onSubmit={handlePlaceBid} className="flex flex-col gap-md">
                 <Input
-                  label="Power (kW)"
+                  label="Energy Requested (kWh)"
                   type="number"
-                  value={bidPower}
-                  onChange={e => { setBidPower(e.target.value); setPreview(null); }}
+                  value={bidAmountKwh}
+                  onChange={e => { setBidAmountKwh(e.target.value); setPreview(null); }}
                   step="0.1"
                   min="0.1"
-                  max={selectedListing.power_kw || selectedListing.amount_kwh_available}
-                  required
-                />
-                <Input
-                  label="Duration (hours)"
-                  type="number"
-                  value={bidDuration}
-                  onChange={e => { setBidDuration(e.target.value); setPreview(null); }}
-                  step="0.25"
-                  min="0.25"
-                  max="24"
+                  max={selectedListing.amount_kwh_available}
                   required
                 />
                 <span className="text-xs text-muted text-right">
-                  Requested: {(parseFloat(bidPower || 0) * parseFloat(bidDuration || 0)).toFixed(2)} kWh · {Math.round(parseFloat(bidPower || 0) * parseFloat(bidDuration || 0) * 100)} units
+                  Requested: {parseFloat(bidAmountKwh || 0).toFixed(2)} kWh over 1 hour · {Math.round(parseFloat(bidAmountKwh || 0) * 100)} units
                 </span>
 
                 <Input
@@ -248,7 +234,7 @@ export default function BuyerHome() {
                 {preview && (
                   <div className={`alert ${preview.feasible ? 'alert-success' : 'alert-error'}`}>
                     {preview.feasible
-                      ? `Feasible at ${preview.feasible.power_kw.toFixed(2)} kW for ${preview.feasible.duration_hours.toFixed(2)} h (${preview.feasible.units} units).`
+                      ? `Feasible: ${preview.feasible.amount_kwh.toFixed(2)} kWh over 1 hour (${preview.feasible.units} units).`
                       : preview.reason || 'No safe transfer is available for this request right now.'}
                     <div className="text-xs mt-sm">
                       Confidence {(preview.confidence * 100).toFixed(1)}% · Capacity is advisory and checked again on acceptance.

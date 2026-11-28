@@ -18,6 +18,7 @@ import time
 from pathlib import Path
 from typing import Dict, Optional, List
 from torch_geometric.data import Data
+from market.energy_contract import DEFAULT_CONTRACT_DURATION_HOURS
 
 logger = logging.getLogger(__name__)
 
@@ -335,7 +336,7 @@ class StandaloneGNNChecker:
             net,
             seller_bus=seller_bus,
             buyer_bus=buyer_bus,
-            amount_kw=amount_kwh * 4,
+            amount_kw=amount_kwh / DEFAULT_CONTRACT_DURATION_HOURS,
         )
         result = {
             "is_feasible": False,
@@ -410,8 +411,7 @@ class StandaloneGNNChecker:
         if line_loadings is None:
             line_loadings = {i: 50.0 for i in range(len(LINE_PARAMS))}
 
-        # Convert kWh (15-min) to kW
-        amount_kw = amount_kwh * 4
+        amount_kw = amount_kwh / DEFAULT_CONTRACT_DURATION_HOURS
 
         start_time = time.perf_counter()
 

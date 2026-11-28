@@ -278,7 +278,10 @@ def solve_with_trades_applied(
                 net,
                 seller_bus=int(trade["seller_bus"]),
                 buyer_bus=int(trade["buyer_bus"]),
-                amount_kw=float(trade["amount_kwh"]) * 4,
+                amount_kw=(
+                    float(trade["amount_kwh"])
+                    / float(trade.get("duration_hours", 1.0))
+                ),
             )
         return solve_power_flow(net)
     finally:

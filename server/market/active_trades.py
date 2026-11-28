@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Dict, List, Optional, Union
 
 from ledger.database import mongodb
+from market.energy_contract import DEFAULT_CONTRACT_DURATION_HOURS
 
 MAX_CONTRACT_HOURS = 24
 
@@ -43,7 +44,10 @@ async def get_active_marketplace_trades(
     for record in records:
         timestamp = record.get("timestamp")
         amount_kwh = record.get("amount_kwh")
-        duration_hours = record.get("duration_hours")
+        duration_hours = record.get(
+            "duration_hours",
+            DEFAULT_CONTRACT_DURATION_HOURS,
+        )
         seller_bus = record.get("seller_bus")
         buyer_bus = record.get("buyer_bus")
 
@@ -70,6 +74,7 @@ async def get_active_marketplace_trades(
             "seller_bus": int(seller_bus),
             "buyer_bus": int(buyer_bus),
             "amount_kwh": float(amount_kwh),
+            "duration_hours": float(duration_hours),
         })
 
     return active_trades

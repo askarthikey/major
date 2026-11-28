@@ -18,6 +18,14 @@ def test_legacy_kwh_conversion_preserves_energy():
     assert contract.energy_kwh == 1.5
 
 
+def test_kwh_contract_defaults_to_one_hour():
+    contract = contract_from_kwh(1.5)
+
+    assert contract.duration_hours == 1
+    assert contract.power_kw == 1.5
+    assert contract.energy_kwh == 1.5
+
+
 def test_invalid_contract_is_rejected():
     with pytest.raises(ValueError):
         EnergyContract(power_kw=0, duration_hours=1)

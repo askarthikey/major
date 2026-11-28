@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 WH_PER_UNIT = 10.0
 KWH_PER_UNIT = WH_PER_UNIT / 1000.0
+DEFAULT_CONTRACT_DURATION_HOURS = 1.0
 
 
 @dataclass(frozen=True)
@@ -33,7 +34,10 @@ class EnergyContract:
         }
 
 
-def contract_from_kwh(amount_kwh: float, duration_hours: float = 1.0) -> EnergyContract:
+def contract_from_kwh(
+    amount_kwh: float,
+    duration_hours: float = DEFAULT_CONTRACT_DURATION_HOURS,
+) -> EnergyContract:
     """Keep legacy kWh callers compatible while exposing the new contract."""
     if amount_kwh <= 0 or duration_hours <= 0:
         raise ValueError("Energy and duration must be greater than zero")
