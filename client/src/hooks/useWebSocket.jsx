@@ -2,12 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../contexts/AuthContext';
 import { WebSocketContext } from '../contexts/WebSocketContext';
+import { WEBSOCKET_BASE } from '../config/api';
 
 const MAX_MESSAGES = 200;
 
-function getWebSocketUrl(configuredUrl = import.meta.env.VITE_WS_URL) {
-  const defaultUrl = `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}`;
-  const url = new URL(configuredUrl || defaultUrl, window.location.href);
+function getWebSocketUrl(configuredUrl = WEBSOCKET_BASE) {
+  const url = new URL(configuredUrl);
 
   if (url.protocol === 'http:') url.protocol = 'ws:';
   if (url.protocol === 'https:') url.protocol = 'wss:';

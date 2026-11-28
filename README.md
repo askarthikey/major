@@ -123,6 +123,11 @@ and redeploy the frontend:
 - `VITE_API_URL=https://<render-service>.onrender.com/api`
 - `VITE_WS_URL=wss://<render-service>.onrender.com`
 
+For this deployment, the backend URL is
+`https://major-api-81nd.onrender.com`. The local Vite environment file is
+`client/.env`; Vercel builds do not use that ignored local file, so set both
+variables in the Vercel project settings as well.
+
 After deployment, check `https://<render-service>.onrender.com/healthz` for
 process liveness and `/api/health` for MongoDB and model status. Free Render
 services can sleep when idle and have limited memory; first GNN/simulation
