@@ -113,6 +113,96 @@ The GNN is trained on thousands of pandapower-labeled examples to approximate po
 2. **Speed**: GNN inference time vs full power flow solve (target: 100-1000x speedup)
 3. **Safety**: Naive (no gate) vs GNN-gated market — violations prevented vs economic cost
 
+### Ensemble Experiments
+
+The five feasibility classifiers are GCN, GraphSAGE, GAT, GRGN, and MLP. The
+ensemble evaluator loads their existing checkpoints and evaluates all 31
+non-empty subsets. Model order does not create additional combinations because
+weighted probability averaging is commutative. For each subset it evaluates:
+
+- Uniform weights.
+- Inverse validation Brier-score weights.
+- Weights optimized to minimize validation Brier score.
+
+The evaluator chooses weights and a safety threshold using validation data,
+then reports results at both the default 0.5 threshold and the validation-tuned
+threshold on the held-out, time-based test split. The test split is not used to
+choose weights or thresholds.
+
+Run from the repository root in PowerShell:
+
+```powershell
+cd server
+..\.venv\Scripts\python.exe -m ml.gnn.ensemble --data data\synthetic_trades\training_data.csv --output ..\evaluation\figures\ensemble_results.json
+```
+
+The validation threshold targets at most 2% of infeasible trades being
+classified as feasible. On the completed baseline experiment, the
+validation-selected configuration was GRGN + MLP with inverse-Brier weights
+0.334 / 0.666 and a threshold of 0.5495. Its dangerous-error rate was 1.96% on
+validation and 6.66% on test. This validation-to-test gap illustrates why the
+validation target is not a safety guarantee.
+
+Full results: [evaluation/figures/ensemble_results.json](./evaluation/figures/ensemble_results.json).
+
+### Bagging Experiments
+
+Bagging trains bootstrap replicas for each of the five model families. Each
+replica samples the training split with replacement; predictions within a
+family are combined by averaging member probabilities. The evaluator then
+tests all 31 non-empty combinations of the five bagged families, using the
+three weighting schemes and validation-only threshold selection described
+above.
+
+Run from the repository root in PowerShell:
+
+```powershell
+cd server
+..\.venv\Scripts\python.exe -m ml.gnn.bagging
+```
+
+#### Completed bagging run
+
+- Dataset: 30,000 synthetic trades, split chronologically into 20,989 training,
+  4,507 validation, and 4,504 test samples.
+- Training: five members per family (25 total), bootstrap resampling on the
+  training split only, seed 42, batch size 256, and up to 50 epochs per member.
+- Early stopping: validation F1 with patience 10; the best validation checkpoint
+  is retained. Members trained for 12–46 epochs before stopping.
+- Compute: CPU-only; this run took about 3 hours 35 minutes on the machine used.
+- Evaluation: all 31 family combinations and 93 combination/weight
+  configurations. Validation selects the weights and threshold; test is
+  reserved for final reporting.
+
+The validation-selected bagged configuration was GRGN + MLP with inverse-Brier
+weights 0.326 / 0.674 and threshold 0.5592. Its dangerous-error rate was 1.96%
+on validation and 4.05% on test. The gap remains, so this result is not a
+safety guarantee.
+
+Bagged-family test results at the default 0.5 threshold:
+
+| Family | Dangerous-error rate | F1 |
+| --- | ---: | ---: |
+| GCN | 2.89% | 0.9810 |
+| GraphSAGE | 1.45% | 0.9832 |
+| GAT | 2.60% | 0.9836 |
+| GRGN | 2.89% | 0.9865 |
+| MLP | 8.68% | 0.9911 |
+
+In this project, *dangerous-error rate* means the fraction of infeasible
+(unsafe) trades classified as feasible (approved). The JSON report also exposes
+this value under the `false_negative_rate` alias; it is not the conventional
+false-negative rate for the feasible-positive class.
+
+Reports and checkpoints:
+
+- [evaluation/figures/bagging_results.json](./evaluation/figures/bagging_results.json)
+- [server/ml/gnn/checkpoints/bagging/](./server/ml/gnn/checkpoints/bagging/)
+
+The defaults are five members per family, 50 maximum epochs, and patience 10.
+Use `--members`, `--epochs`, and `--patience` to adjust training, and
+`--checkpoints` and `--output` to select output paths.
+
 ## 🎯 SDGs
 - **SDG 7**: Affordable & Clean Energy
 - **SDG 9**: Industry, Innovation & Infrastructure
